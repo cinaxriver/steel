@@ -1,0 +1,26 @@
+{
+  "name": "steel",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "oxlint",
+    "format": "oxfmt",
+    "agents": "bun agents/run.ts"
+  },
+  "devDependencies": {
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "turbo": "^2.11.17",
+    "typescript": "^7.1.2"
+  },
+  "packageManager": "bun@1.4.3",
+  "overrides": {
+    "axios": "1.22.0"
+  }
+}

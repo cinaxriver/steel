@@ -1,0 +1,20 @@
+@import "tailwindcss";
+@source "./";
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+@theme {
+  --color-canvas: oklch(0.995 0.001 90);
+  --color-fg: oklch(0.25 0.002 90);
+  --color-muted: oklch(0.57 0.003 90);
+  --color-line: oklch(0.93 0.002 90);
+  --color-up: oklch(0.68 0.15 150);
+  --color-down: oklch(0.66 0.19 25);
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-fg);
+}
