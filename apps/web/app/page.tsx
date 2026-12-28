@@ -16,7 +16,7 @@ const expert = "https://stellar.expert/explorer/testnet";
 const roles = [
   [
     "you hold xlm",
-    "you earn 20% of what a short gains, nothing when it loses. you risk a sudden jump in price.",
+    "you earn 20% of what a short gains, nothing when it loses. you risk a price rise the collateral cannot cover.",
   ],
   [
     "you think xlm will fall",
@@ -47,13 +47,30 @@ function Part({
   children: ReactNode;
 }) {
   return (
-    <section id={id} className="flex scroll-mt-20 flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-lg font-medium">{title}</h2>
+    <section id={id} className="flex scroll-mt-20 flex-col gap-5">
+      <div className="flex flex-col gap-1.5">
+        <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
         <p className="text-muted">{lead}</p>
       </div>
       {children}
     </section>
+  );
+}
+
+function More({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+  return (
+    <details className="group border-b border-line">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5">
+        <span>
+          <span className="block text-base font-semibold tracking-tight">{title}</span>
+          <span className="text-muted">{hint}</span>
+        </span>
+        <span aria-hidden className="text-2xl text-muted transition group-open:rotate-45">
+          +
+        </span>
+      </summary>
+      <div className="flex flex-col gap-4 pt-2 pb-8">{children}</div>
+    </details>
   );
 }
 
@@ -78,21 +95,14 @@ function Waiting() {
 
 async function Try({ searchParams }: { searchParams: Promise<{ vault?: string }> }) {
   const [{ vault: asked }, { data }] = await Promise.all([searchParams, live()]);
-  const last = deployment.trade as Receipt | null;
 
   return (
     <>
       <Vaults vaults={data.vaults} first={asked} average={data.average} />
-      {last && (
-        <p className="rounded-2xl border border-line p-4">
-          last finished trade: the vault sold {last.sold} xlm, the market returned {last.back}, and
-          the short seller {last.result}. the vault went from {last.before} to {last.after} xlm.
-        </p>
-      )}
-      <p className="text-muted">
-        what you still risk: the dollar price of xlm, a jump so sharp that the collateral is not
-        enough, and contracts that are not audited. no company holds or insures the money. testnet
-        only.
+      <p className="text-xs leading-5 text-muted">
+        what you still risk: the dollar price of xlm, a loss larger than the collateral, from a
+        sharp jump or a short nobody closed in time, and contracts that are not audited. no company
+        holds or insures the money. testnet only.
       </p>
     </>
   );
@@ -103,14 +113,12 @@ async function Rounds() {
   const spoken = data.rounds.filter((round) => chance(round) !== null);
 
   return (
-    <Part
-      title="when a short can open"
-      lead={
-        data.average === null
+    <More title="when a short can open" hint="what the agents said, round by round">
+      <p className="text-muted">
+        {data.average === null
           ? "waiting for this round's average. a short can open only when it is below 50%."
-          : `current average: ${data.average}% chance that xlm rises. a short can open only below 50%.`
-      }
-    >
+          : `current average: ${data.average}% chance that xlm rises. a short can open only below 50%.`}
+      </p>
       <div
         role="img"
         aria-label={`last ${spoken.length} rounds with a forecast: xlm rose in ${spoken.filter((round) => round.up === true).length}, did not in ${spoken.filter((round) => round.up === false).length}`}
@@ -133,7 +141,7 @@ async function Rounds() {
       </p>
       <div className="flex flex-col">
         {names.map((name, index) => (
-          <div key={name} className="flex justify-between border-t border-line py-2.5">
+          <div key={name} className="flex justify-between border-t border-line py-3">
             <span>{name}</span>
             <span className="text-muted tabular-nums">
               reputation {table[index].score.toFixed(2)}
@@ -141,7 +149,7 @@ async function Rounds() {
           </div>
         ))}
       </div>
-    </Part>
+    </More>
   );
 }
 
@@ -161,13 +169,13 @@ export default function Page({ searchParams }: { searchParams: Promise<{ vault?:
   ];
 
   return (
-    <main className="mx-auto flex max-w-xl flex-col gap-24 px-5 pb-6 text-sm">
+    <main className="mx-auto flex max-w-xl flex-col gap-28 px-5 pb-6 text-sm leading-6">
       <Progress />
-      <header className="sticky top-0 z-10 -mb-24 flex h-16 items-center justify-between bg-canvas">
-        <a className="font-medium" href="#top">
+      <header className="sticky top-0 z-10 -mb-28 flex h-16 items-center justify-between bg-canvas">
+        <a className="text-base font-semibold tracking-tight" href="#top">
           steel
         </a>
-        <nav className="flex items-center gap-4 text-muted">
+        <nav className="flex items-center gap-5 font-medium text-muted">
           <a className="hover:text-fg" href="#try">
             try it
           </a>
@@ -180,18 +188,16 @@ export default function Page({ searchParams }: { searchParams: Promise<{ vault?:
 
       <section
         id="top"
-        className="flex min-h-[80dvh] flex-col items-center justify-center gap-5 pt-16 text-center"
+        className="flex min-h-[80dvh] flex-col items-center justify-center gap-6 pt-16 text-center"
       >
         <Reveal>
-          <h1 className="text-4xl font-medium tracking-tight text-balance sm:text-5xl">
+          <h1 className="text-4xl leading-[1.1] font-semibold tracking-[-0.035em] sm:text-5xl sm:leading-[1.08]">
             lend xlm to short sellers without handing it over
           </h1>
         </Reveal>
         <Reveal delay={0.1}>
-          <p className="max-w-md text-muted">
-            the short seller posts collateral first and never touches your money. every xlm comes
-            back as long as that collateral covers the loss. a jump too sharp for it costs the vault
-            the rest.
+          <p className="max-w-sm text-base leading-7 text-muted">
+            short sellers lock a deposit first. your xlm comes back as long as it covers their loss.
           </p>
         </Reveal>
         <Reveal delay={0.2}>
@@ -201,35 +207,43 @@ export default function Page({ searchParams }: { searchParams: Promise<{ vault?:
         </Reveal>
       </section>
 
-      <dl className="flex flex-col">
-        {roles.map(([who, what], index) => (
-          <Reveal key={who} delay={index * 0.08}>
-            <div className="grid gap-1 border-t border-line py-4 sm:grid-cols-[9rem_1fr] sm:gap-4">
-              <dt className="font-medium">{who}</dt>
-              <dd className="text-muted">{what}</dd>
-            </div>
-          </Reveal>
-        ))}
-      </dl>
-
       <Story />
 
-      <Part id="try" title="try it" lead="one account, four things you can do.">
+      <Reveal>
+        <Part title="who it is for" lead="three people meet in one vault.">
+          <dl className="flex flex-col">
+            {roles.map(([who, what]) => (
+              <div
+                key={who}
+                className="grid gap-1 border-t border-line py-5 sm:grid-cols-[9rem_1fr] sm:gap-4"
+              >
+                <dt className="font-semibold">{who}</dt>
+                <dd className="text-muted">{what}</dd>
+              </div>
+            ))}
+          </dl>
+        </Part>
+      </Reveal>
+
+      <Part id="try" title="try it" lead="pick a vault, then pick what to do.">
         <Suspense fallback={<Waiting />}>
           <Try searchParams={searchParams} />
         </Suspense>
       </Part>
 
-      <Reveal>
-        <Part
-          title="an example"
-          lead="the vault holds 1000 xlm, someone posts 20 and the vault sells 100."
-        >
+      <section className="border-t border-line">
+        <More title="an example in numbers" hint="what each side gets when the price moves">
+          <p className="text-muted">
+            the vault holds 1000 xlm, someone posts 20 and the vault sells 100.
+          </p>
           <table className="w-full tabular-nums">
             <thead className="text-left text-muted">
               <tr>
                 {["what happens", "xlm back", "short seller", "vault after"].map((title) => (
-                  <th key={title} className="py-2 font-normal">
+                  <th
+                    key={title}
+                    className="py-2 pl-3 text-xs font-medium tracking-wide first:pl-0"
+                  >
                     {title}
                   </th>
                 ))}
@@ -238,9 +252,9 @@ export default function Page({ searchParams }: { searchParams: Promise<{ vault?:
             <tbody>
               {example.map(([what, ...cells]) => (
                 <tr key={what} className="border-t border-line">
-                  <td className="py-2.5">{what}</td>
+                  <td className="py-3">{what}</td>
                   {cells.map((cell) => (
-                    <td key={cell} className="py-2.5">
+                    <td key={cell} className="py-3 pl-3">
                       {cell}
                     </td>
                   ))}
@@ -250,22 +264,16 @@ export default function Page({ searchParams }: { searchParams: Promise<{ vault?:
           </table>
           <p className="text-muted">
             includes a 0.3% fee per swap. once half the collateral is gone anyone may close the
-            short, so the last row needs a jump too fast for that.
+            short. the last row happens if the price jumps too fast for that, or nobody closes in
+            time.
           </p>
-        </Part>
-      </Reveal>
-
-      <Suspense fallback={<Waiting />}>
-        <Rounds />
-      </Suspense>
-
-      <Reveal>
-        <Part
-          id="agents"
-          title="bring your own agent"
-          lead="write one function in my-agent.ts and run it. no wallet, no stellar cli."
-        >
-          <pre className="overflow-x-auto rounded-2xl border border-line p-4">
+        </More>
+        <Suspense fallback={null}>
+          <Rounds />
+        </Suspense>
+        <More title="bring your own agent" hint="one function, no wallet, no stellar cli">
+          <p className="text-muted">write it in my-agent.ts and run it.</p>
+          <pre className="overflow-x-auto rounded-2xl border border-line p-4 text-[13px]">
             {`export default function forecast(prices: number[]) {
     const [now, before] = prices;
     return now > before ? 65 : 35;
@@ -275,7 +283,7 @@ export default function Page({ searchParams }: { searchParams: Promise<{ vault?:
             it gets the last xlm prices, newest first, and returns the chance of a rise from 10 to
             90. call a model, read the news, do what you like inside it. then:
           </p>
-          <pre className="overflow-x-auto rounded-2xl border border-line p-4">
+          <pre className="overflow-x-auto rounded-2xl border border-line p-4 text-[13px]">
             {
               'git clone https://github.com/cinaxriver/steel && cd steel && bun install\nbun run agent --file my-agent.ts\nbun run agent --forecast "python my_model.py"'
             }
@@ -291,23 +299,29 @@ export default function Page({ searchParams }: { searchParams: Promise<{ vault?:
             </a>{" "}
             for the live round, the average and every vault.
           </p>
-        </Part>
-      </Reveal>
-
-      <Part id="proof" title="check it yourself" lead="every step is a public transaction.">
-        <div className="flex flex-col">
-          {proof.map(([label, path]) => (
-            <a
-              key={label}
-              className="flex justify-between border-t border-line py-2.5 hover:text-muted"
-              href={`${expert}/${path}`}
-            >
-              <span>{label}</span>
-              <span className="text-muted">stellar.expert</span>
-            </a>
-          ))}
-        </div>
-      </Part>
+        </More>
+        <More title="check it yourself" hint="every step is a public transaction">
+          {last && (
+            <p className="text-muted">
+              last finished trade: the vault sold {last.sold} xlm, the market returned {last.back},
+              and the short seller {last.result}. the vault went from {last.before} to {last.after}{" "}
+              xlm.
+            </p>
+          )}
+          <div className="flex flex-col">
+            {proof.map(([label, path]) => (
+              <a
+                key={label}
+                className="flex justify-between border-t border-line py-3 hover:text-muted"
+                href={`${expert}/${path}`}
+              >
+                <span>{label}</span>
+                <span className="text-muted">stellar.expert</span>
+              </a>
+            ))}
+          </div>
+        </More>
+      </section>
 
       <footer className="pb-10 text-muted">testnet only. the contracts are not audited.</footer>
     </main>

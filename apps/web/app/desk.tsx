@@ -25,7 +25,7 @@ import {
 } from "./act";
 import { address, amount, holding, reputation, slot, type Vault } from "./chain";
 
-const tabs = ["save", "short xlm", "forecast", "new vault"] as const;
+const tabs = ["lend", "short", "forecast", "new vault"] as const;
 const field = "h-9 min-w-0 flex-1 rounded-full border border-line bg-transparent px-4 tabular-nums";
 const terms = [
   ["1 hour", 3_600],
@@ -36,7 +36,7 @@ const terms = [
 const reasons: Record<string, string> = {
   "2": "that amount does not work here.",
   "3": "the price oracle has no fresh price, try again later.",
-  "4": "the door is shut right now.",
+  "4": "shorting is closed right now.",
   "5": "a short is open, or one closed less than 30 minutes ago.",
   "6": "this short is already closed.",
   "10": "not enough xlm for that.",
@@ -96,13 +96,13 @@ export function Desk({
   const vault = vaults.find((item) => item.address === selected) ?? vaults[0];
   const trade = vault.trade;
   const [signer, setSigner] = useState<Signer | null>(null);
-  const [tab, setTab] = useState<Tab>("save");
+  const [tab, setTab] = useState<Tab>("lend");
   const [wallet, setWallet] = useState(0n);
   const [mine, setMine] = useState({ shares: 0n, xlm: 0n });
   const [price, setPrice] = useState(0);
   const [text, setText] = useState("10");
   const [stake, setStake] = useState("");
-  const [sure, setSure] = useState(60);
+  const [sure, setSure] = useState(40);
   const [strategy, setStrategy] = useState("trend");
   const [percent, setPercent] = useState(20);
   const [term, setTerm] = useState(3_600);
@@ -203,7 +203,10 @@ export function Desk({
     trade !== undefined &&
     price > 0 &&
     Number(trade.bought) / price < Number(trade.sold - trade.backing / 2n);
-  const free = trade ? (vault.xlm * vault.shares) / (vault.xlm + trade.sold) : mine.shares;
+  const cushion = trade ? (trade.backing < trade.sold / 5n ? trade.backing : trade.sold / 5n) : 0n;
+  const free = trade
+    ? (vault.xlm * vault.shares) / (vault.xlm + trade.sold - cushion)
+    : mine.shares;
   const leaving = mine.shares < free ? mine.shares : free;
   const gets = mine.shares > 0n ? (mine.xlm * leaving) / mine.shares : 0n;
 
@@ -229,6 +232,18 @@ export function Desk({
     return value > needed ? needed : value;
   }
 
+  const posting = /^\d+(\.\d{1,7})?$/.test(stake.trim()) ? collateral() : needed;
+  const selling = posting * 5n < sell ? posting * 5n : sell;
+
+  function openNow() {
+    void run("selling on soroswap…", async () => {
+      const locked = collateral();
+      const sold = locked * 5n < sell ? locked * 5n : sell;
+      const text = `you lock ${amount(locked)} xlm as collateral and the vault sells ${amount(sold)} xlm. you can lose all of the collateral. continue?`;
+      if (confirm(text)) return openTrade(signer!, vault.address, locked);
+    });
+  }
+
   function repayNow() {
     if (!trade) return;
     const text = `you pay about ${amount(owing)} xlm. you get your ${amount(trade.backing)} xlm of collateral back and ${amount(trade.bought)} test usdc, worth about ${amount(worth)} xlm now. continue?`;
@@ -245,7 +260,7 @@ export function Desk({
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-line p-5">
+    <div className="flex flex-col gap-5 rounded-2xl border border-line p-5">
       {signer ? (
         <div className="flex items-center justify-between">
           <span className="tabular-nums">
@@ -288,14 +303,33 @@ export function Desk({
         </>
       )}
 
-      <div role="tablist" className="flex flex-wrap gap-1 border-b border-line pb-3">
+      <ol className="grid grid-cols-3 gap-2 text-xs leading-5">
+        {(
+          [
+            ["get a test account", !!signer, "lend"],
+            ["lend some xlm", mine.shares > 0n, "lend"],
+            ["see how a short works", false, "short"],
+          ] as const
+        ).map(([label, done, target], index) => (
+          <li key={label}>
+            <button
+              onClick={() => setTab(target)}
+              className={`w-full cursor-pointer border-t-2 pt-2 text-left ${done ? "border-up" : "border-line text-muted"}`}
+            >
+              {done ? "✓" : `${index + 1}.`} {label}
+            </button>
+          </li>
+        ))}
+      </ol>
+
+      <div role="tablist" className="grid grid-cols-4 rounded-full border border-line p-0.5">
         {tabs.map((name) => (
           <button
             key={name}
             role="tab"
             aria-selected={tab === name}
             onClick={() => setTab(name)}
-            className={`relative cursor-pointer rounded-full px-3 py-1.5 ${tab === name ? "" : "text-muted"}`}
+            className={`relative cursor-pointer rounded-full py-1.5 font-medium whitespace-nowrap ${tab === name ? "" : "text-muted"}`}
           >
             {tab === name && (
               <motion.span layoutId="tab" className="absolute inset-0 rounded-full bg-line" />
@@ -305,10 +339,11 @@ export function Desk({
         ))}
       </div>
 
-      {tab === "save" && (
+      {tab === "lend" && (
         <>
           <p className="text-muted">
-            put xlm in the vault and own a share of it. yours now: {amount(mine.xlm)} xlm.
+            give xlm to the vault and get shares, your slice of it. yours now: {amount(mine.xlm)}{" "}
+            xlm.
             {trade &&
               ` a short is open: you can take your part of the xlm that was not sold now, about ${amount(gets)} xlm, or wait for the close. deposits wait.`}
           </p>
@@ -335,19 +370,54 @@ export function Desk({
         </>
       )}
 
-      {tab === "short xlm" && (
+      {tab === "short" && (
         <>
-          <p className="text-muted">
-            {trade
-              ? `open short: ${amount(trade.sold)} xlm sold, ${amount(trade.backing)} xlm of collateral from ${short(trade.backer)}. closing now would buy back about ${amount(worth)} xlm. until ${clockTime(trade.due)} only they can close, unless half the collateral is gone.`
-              : sell === 0n
-                ? "this vault is empty, deposit first."
-                : resting
-                  ? `a short closed a moment ago. the next one can open at ${clockTime(vault.resting)}.`
-                  : open
-                    ? `the door is open: agents say ${average}% for a rise. post at least ${amount(least)} xlm of collateral and the vault sells five times that, up to ${amount(sell)} xlm. you keep 80% of extra xlm and pay what is missing. the two swaps cost about 0.6%, so you gain only if xlm falls more than that. you can lose all your collateral, and once half of it is gone anyone may close. after ${vault.term / 3600} hour(s) anyone may close you anyway: no extension, no top up, no stop.`
-                    : `the door is shut: it opens when the agents' average is below 50%${average === null ? "" : `, now ${average}%`}. it is checked every 5 minutes. it only reads the next few minutes, it is not advice on your short.`}
-          </p>
+          {trade ? (
+            <p className="text-muted">
+              {`open short: ${amount(trade.sold)} xlm sold, ${amount(trade.backing)} xlm of collateral from ${short(trade.backer)}. closing now would buy back about ${amount(worth)} xlm. until ${clockTime(trade.due)} only they can close, unless half the collateral is gone.`}
+            </p>
+          ) : (
+            <>
+              <p className="text-muted">
+                a short is a bet that xlm falls: the vault sells now and buys back later.
+              </p>
+              <p className="font-medium">
+                {sell === 0n
+                  ? "this vault is empty, lend to it first."
+                  : resting
+                    ? `a short just closed. the next one can open at ${clockTime(vault.resting)}.`
+                    : open
+                      ? `you can open one now: agents say ${average}% for a rise.`
+                      : "you cannot open one right now."}
+              </p>
+              {open && sell > 0n ? (
+                <ul className="flex list-disc flex-col gap-1 pl-4 text-muted">
+                  <li>
+                    leave at least {amount(least)} xlm of collateral. the vault sells five times
+                    that, up to {amount(sell)} xlm.
+                  </li>
+                  <li>
+                    you gain only if xlm falls more than about 0.6%. you keep 80% of the gain and
+                    pay any loss.
+                  </li>
+                  <li>
+                    you can lose all the collateral. once half is gone, or after {vault.term / 3600}{" "}
+                    hour(s), anyone may close you.
+                  </li>
+                  <li>no extension, no top up, no stop.</li>
+                </ul>
+              ) : (
+                sell > 0n &&
+                !resting && (
+                  <p className="text-muted">
+                    it opens when the agents&apos; chance of a rise is below 50%
+                    {average === null ? "" : `, now ${average}%`}. to help, send a forecast below
+                    50% in the forecast tab. it counts about 10 minutes later.
+                  </p>
+                )
+              )}
+            </>
+          )}
           {trade ? (
             <>
               <Button
@@ -379,19 +449,12 @@ export function Desk({
                 aria-label="xlm of collateral"
                 inputMode="decimal"
                 value={stake}
-                placeholder={`${amount(needed)} xlm of collateral`}
+                placeholder={`collateral: ${amount(needed)}`}
                 onChange={(event) => setStake(event.target.value)}
                 className={field}
               />
-              <Button
-                disabled={busy || !signer || !open}
-                onClick={() =>
-                  run("selling on soroswap…", async () =>
-                    openTrade(signer!, vault.address, collateral()),
-                  )
-                }
-              >
-                short {amount(sell)} xlm
+              <Button disabled={busy || !signer || !open} onClick={openNow}>
+                short {amount(selling)} xlm
               </Button>
             </div>
           )}
@@ -414,7 +477,7 @@ export function Desk({
               onChange={(event) => setSure(Number(event.target.value))}
               className="flex-1 accent-fg"
             />
-            <span className="w-10 tabular-nums">{sure}%</span>
+            <span className="tabular-nums">{sure}% rise</span>
             <Button
               quiet
               disabled={busy || !signer || pilot !== "off"}

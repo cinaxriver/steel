@@ -29,9 +29,9 @@ const paths = {
   buy: [520, 195, 445, 270, 372, 200],
   cover: [378, 345, 460, 275, 384, 190],
   pay: [384, 190, 460, 275, 378, 345],
-  first: [180, -2, 200, 60, 272, 98],
-  second: [320, -2, 320, 40, 320, 88],
-  third: [460, -2, 440, 60, 368, 98],
+  first: [180, 20, 200, 70, 272, 106],
+  second: [320, 20, 320, 56, 320, 92],
+  third: [460, 20, 440, 70, 368, 106],
 };
 
 const tones = {
@@ -86,6 +86,7 @@ function Line({ d, delay = 0, width = 2.2 }: { d: string; delay?: number; width?
 function Coins({ flow, delay }: { flow: Flow; delay: number }) {
   const still = useReducedMotion();
   const curve = paths[flow.path];
+  const wide = flow.label.length * 6.6 + 26;
   const points = Array.from({ length: 17 }, (_, index) => at(curve, index / 16));
   const [x, y] = at(curve, 0.5);
   const [x1, y1, cx, cy, x2, y2] = curve;
@@ -132,15 +133,22 @@ function Coins({ flow, delay }: { flow: Flow; delay: number }) {
         transition={{ delay: delay + 0.4 }}
       >
         <rect
-          x={x - 36}
-          y={y - 11}
-          width={72}
-          height={22}
-          rx={11}
+          x={x - wide / 2}
+          y={y - 13}
+          width={wide}
+          height={26}
+          rx={13}
           fill="var(--color-canvas)"
           stroke={tones[flow.tone]}
         />
-        <text x={x} y={y + 4} textAnchor="middle" fontSize={12} fill="currentColor">
+        <text
+          x={x}
+          y={y + 4}
+          textAnchor="middle"
+          fontSize={12}
+          fontWeight={500}
+          fill="currentColor"
+        >
           {flow.label}
         </text>
       </motion.g>
@@ -176,13 +184,20 @@ function Figure({ actor, frame, children }: { actor: Actor; frame: Frame; childr
           transition={{ type: "spring", stiffness: 120, damping: 14 }}
         />
         {children}
-        <text y={78} textAnchor="middle" fontSize={13} fill="var(--color-muted)">
+        <text y={76} textAnchor="middle" fontSize={13} fill="var(--color-muted)">
           {names[actor]}
         </text>
-        <text y={98} textAnchor="middle" fontSize={17} fontWeight={600} fill="currentColor">
+        <text
+          y={97}
+          textAnchor="middle"
+          fontSize={17}
+          fontWeight={600}
+          letterSpacing="-0.02em"
+          fill="currentColor"
+        >
           {value > 0 ? <Count value={value} unit={unit} /> : unit}
         </text>
-        <text y={115} textAnchor="middle" fontSize={11} fill="var(--color-muted)">
+        <text y={116} textAnchor="middle" fontSize={11} fill="var(--color-muted)">
           {note}
         </text>
       </g>
@@ -200,7 +215,7 @@ export function Scene({ frame }: { frame: Frame }) {
 
   return (
     <motion.svg
-      className="h-[min(52dvh,32rem)] w-full"
+      className="h-[min(40dvh,32rem)] w-full sm:h-[min(52dvh,32rem)]"
       initial={{ viewBox: frame.view }}
       animate={{ viewBox: frame.view }}
       transition={{ duration: still ? 0 : 1, ease: [0.65, 0, 0.35, 1] }}

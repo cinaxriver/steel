@@ -52,7 +52,7 @@ rounds.signal(round) -> Option<u32>  any contract can read it, use round now-2; 
 share value = (book.xlm + sold - min(backing, sold/5)) * shares / book.shares, sold is 0 with no trade
 
 limits
-the promise counts xlm, not dollars. a jump too sharp for the collateral can cost the vault xlm.
+the promise counts xlm, not dollars. a loss larger than the collateral, from a sharp jump or a short nobody closed in time, costs the vault xlm.
 forecast code you pass to the script runs with the agent keys. nothing on chain limits what a key
 spends, so give an agent only what you can lose.
 testnet only, not audited.

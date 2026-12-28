@@ -42,4 +42,20 @@ body {
     color 0.3s;
   background: var(--color-canvas);
   color: var(--color-fg);
+  letter-spacing: -0.006em;
+  font-optical-sizing: auto;
+}
+
+h1,
+h2 {
+  text-wrap: balance;
+}
+
+p,
+dd {
+  text-wrap: pretty;
+}
+
+pre {
+  letter-spacing: 0;
 }

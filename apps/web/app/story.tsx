@@ -11,7 +11,7 @@ import { AnimatePresence, motion, useMotionValueEvent, useScroll } from "motion/
 import { useRef, useState } from "react";
 import { Scene, type Frame } from "./scene";
 
-const icons = [RiSafe2Line, RiRobot2Line, RiArrowLeftRightLine, RiLineChartLine, RiPieChartLine];
+const icons = [RiSafe2Line, RiArrowLeftRightLine, RiLineChartLine, RiPieChartLine, RiRobot2Line];
 
 const whole = "200 45 420 440";
 
@@ -20,7 +20,7 @@ function scene(
   falls: boolean,
   guess: number,
 ): Frame & { title: string; text: string } {
-  const average = Math.round((32 + 58 + guess) / 3);
+  const average = Math.round((35 + 50 + guess) / 3);
   const percent = (value: number, note: string) => ({ value, unit: "%", note });
   const after = falls ? 1000.5 : 1000;
   const xlm = (value: number, note: string) => ({ value, unit: "xlm", note });
@@ -28,7 +28,7 @@ function scene(
   return [
     {
       title: "you lend xlm",
-      text: "deposit into the vault and own a share of it. take it back in one transaction. while a short is open you can leave early with your part of what was not sold, for a small cut that stays with the others.",
+      text: "deposit into the vault and own a share of it. take it back in one transaction. while a short is open you can leave early with your part of what was not sold, for a cut of up to 4% (6% in the largest vaults) that stays with the others.",
       view: "10 30 400 300",
       focus: ["saver", "vault"] as const,
       flows: [{ path: "lend", label: "1000 xlm", tone: "coin" }] as const,
@@ -42,30 +42,8 @@ function scene(
       pile: 5,
     },
     {
-      title: average < 50 ? "agents open the door" : "agents keep the door shut",
-      text: "each agent puts 1 xlm behind a sealed guess: how likely is xlm to rise? a short can open only while the average is below 50%. when the real price is in, closer guesses take from worse ones. move your agent:",
-      view: "100 -185 440 450",
-      focus: ["trend", "yours", "calm", "vault"] as const,
-      flows: [
-        { path: "first", label: "32% + 1 xlm", tone: "fg" },
-        { path: "second", label: `${guess}% + 1 xlm`, tone: "coin" },
-        { path: "third", label: "58% + 1 xlm", tone: "fg" },
-      ] as const,
-      values: {
-        trend: percent(32, "sees it falling"),
-        yours: percent(guess, guess < 50 ? "you see it falling" : "you see it rising"),
-        calm: percent(58, "leans up"),
-        vault: percent(average, average < 50 ? "average: door open" : "average: door shut"),
-        saver: word("", ""),
-        market: word("", ""),
-        seller: word("", ""),
-      },
-      price: "flat" as const,
-      pile: 5,
-    },
-    {
-      title: "someone shorts with it",
-      text: "they post 20 xlm of collateral and the vault sells five times that, 100 xlm, for test usdc on soroswap. the usdc stays in the vault. nobody takes it without first handing xlm back.",
+      title: "someone bets on a fall",
+      text: "this is a short. they first leave 20 xlm as collateral, a deposit that covers their loss. then the vault sells five times that, 100 xlm, for test usdc on soroswap. the usdc stays in the vault. nobody takes it without first handing xlm back.",
       view: whole,
       focus: ["vault", "market", "seller"] as const,
       flows: [
@@ -121,6 +99,28 @@ function scene(
       price: falls ? ("falls" as const) : ("rises" as const),
       pile: 5,
     },
+    {
+      title: average < 50 ? "who decides: agents allow it" : "who decides: agents block it",
+      text: "a new short can start only when agents expect no rise. each puts 1 xlm behind a hidden guess, and closer guesses take from worse ones. the average, weighted by bond and reputation, must be below 50%. move yours:",
+      view: "100 -185 440 450",
+      focus: ["trend", "yours", "calm", "vault"] as const,
+      flows: [
+        { path: "first", label: "35% + 1 xlm", tone: "fg" },
+        { path: "second", label: `${guess}% + 1 xlm`, tone: "coin" },
+        { path: "third", label: "50% + 1 xlm", tone: "fg" },
+      ] as const,
+      values: {
+        trend: percent(35, "sees it falling"),
+        yours: percent(guess, guess < 50 ? "you see it falling" : "you see it rising"),
+        calm: percent(50, "always neutral"),
+        vault: percent(average, average < 50 ? "average: allowed" : "average: blocked"),
+        saver: word("", ""),
+        market: word("", ""),
+        seller: word("", ""),
+      },
+      price: "flat" as const,
+      pile: 5,
+    },
   ].map((frame) => ({ ...frame, focus: [...frame.focus], flows: [...frame.flows] }))[step];
 }
 
@@ -144,9 +144,9 @@ export function Story() {
   return (
     <div ref={track} className="h-[440vh]">
       <div className="sticky top-0 flex h-dvh flex-col justify-center gap-3 pt-16 sm:-mx-20">
-        <div className="flex items-end justify-between gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
           <div>
-            <h2 className="text-lg font-medium">how it works</h2>
+            <h2 className="text-xl font-semibold tracking-tight">how it works</h2>
             <p className="text-muted">scroll to follow the xlm. example numbers.</p>
           </div>
           <div className="flex shrink-0 rounded-full border border-line p-0.5">
@@ -155,7 +155,7 @@ export function Story() {
                 key={String(down)}
                 aria-pressed={falls === down}
                 onClick={() => setFalls(down)}
-                className={`relative cursor-pointer rounded-full px-3 py-1 ${falls === down ? "" : "text-muted"}`}
+                className={`relative cursor-pointer rounded-full px-3 py-1 font-medium ${falls === down ? "" : "text-muted"}`}
               >
                 {falls === down && (
                   <motion.span layoutId="price" className="absolute inset-0 rounded-full bg-line" />
@@ -185,7 +185,7 @@ export function Story() {
             </button>
           ))}
         </div>
-        <div className="h-32">
+        <div className="h-40 sm:h-28">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={`${step}${falls}${now.title}`}
@@ -194,13 +194,13 @@ export function Story() {
               exit={{ opacity: 0, y: -10, filter: "blur(6px)" }}
               transition={{ duration: 0.2 }}
             >
-              <p className="font-medium">
+              <p className="mb-1 text-base font-semibold tracking-tight">
                 {step + 1}. {now.title}
               </p>
               <p className="text-muted">{now.text}</p>
             </motion.div>
           </AnimatePresence>
-          {step === 1 && (
+          {step === 4 && (
             <input
               type="range"
               min={10}

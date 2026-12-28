@@ -33,7 +33,7 @@ export function Vaults({
                   setSelected(item.address);
                   history.replaceState(null, "", `?vault=${item.address}`);
                 }}
-                className={`relative cursor-pointer rounded-full border border-line px-3 py-1.5 ${item === vault ? "" : "text-muted"}`}
+                className={`relative cursor-pointer rounded-full border border-line px-3 py-1.5 font-medium ${item === vault ? "" : "text-muted"}`}
               >
                 {item === vault && (
                   <motion.span layoutId="vault" className="absolute inset-0 rounded-full bg-line" />
@@ -45,15 +45,15 @@ export function Vaults({
             ))}
         </div>
       )}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-3 divide-x divide-line rounded-2xl border border-line">
         {[
           ["xlm in vault", amount(total)],
-          ["xlm per share", worth.toFixed(4)],
+          ["share value", worth.toFixed(4)],
           ["a short lasts", `${vault.term / 3600} h`],
         ].map(([label, value]) => (
-          <div key={label} className="rounded-2xl border border-line p-4">
-            <p className="text-muted">{label}</p>
-            <p className="text-2xl tabular-nums">{value}</p>
+          <div key={label} className="p-4">
+            <p className="text-xs font-medium tracking-wide text-muted">{label}</p>
+            <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">{value}</p>
           </div>
         ))}
       </div>
