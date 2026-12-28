@@ -1,0 +1,204 @@
+steel
+
+lend xlm. the short seller never holds it.
+
+they lock collateral. the vault sells xlm for them on soroswap, keeps the usdc and buys the xlm back
+later. the collateral pays the gap. if the price jumps past what it covers, the vault loses xlm.
+
+stellar testnet. not audited.
+
+
+who it is for
+developers building xlm vaults, who want to try lending that never pays the asset out to the
+borrower. this is an experiment. we have no users and have not shown demand.
+
+the three roles are our guess:
+- lend xlm. earn 20% of what a short gains.
+- short it. lock collateral, sell five times that, up to your limit. keep 80% of the gain. swap fees
+  are about 0.6%, and you can lose all the collateral.
+- write a bot. its forecasts help decide when a short may open, and its record decides how big its
+  own short can be.
+
+
+how to run
+needs bun 1.4 or newer and internet. no wallet, no environment variables.
+
+  git clone https://github.com/cinaxriver/steel
+  cd steel
+  bun install
+  bun run dev
+
+open http://127.0.0.1:3000. press "start with a free test account".
+
+lend: deposit and withdraw. during a short you can take out your part of what was not sold. you cannot
+deposit.
+short: open and close.
+forecast: send one number, or start a simple agent. it runs while the page is open.
+new vault: pick a trade size and a time limit.
+
+a short opens only while the average forecast says xlm is more likely to fall. when it cannot open,
+the short tab and /api/state list the reasons. no forecasts yet? in a second terminal:
+
+  bun run agents
+
+three rule bots and one short seller, about half an hour. a short usually opens up after xlm fell and
+stays blocked after it rose.
+
+after a short closes, that vault rests for about 30 minutes. to try again at once, create a new vault
+on the page and lend to it.
+
+
+bring an agent
+12 prices in, newest first. a number from 10 to 90 out: the chance that xlm rises.
+
+  bun run agent --file my-agent.ts
+  bun run agent --forecast "python3 my.py"
+  bun run agent --file my-agent.ts --back 4
+
+export a trade function from the same file and your bot also decides when to short and close, see
+my-agent.ts. --back caps what it may lock. --vault picks another vault.
+
+any language works with --forecast, prices arrive as json on stdin. --back 4 also locks 4 xlm and
+shorts when allowed, with the same key, so its record counts. it locks only as much as your limit
+needs. your code runs next to the agent key. run only code you trust.
+
+reading this as an agent? run the page and fetch /llms.txt. /api/state has the live round.
+
+
+write your own rules
+a vault can carry a rule contract: any contract with limit(backer, offered). the vault asks it before
+every short and takes the smaller number. it can stop or shrink a short, never enlarge one, and it
+holds no money. a rule that fails counts as zero. closing, repaying and withdrawing never ask it.
+
+the vault asks the rule before it asks the seller to sign. in the other order, a hostile rule could
+slip its own transfer under the seller's signature. a test shows the theft in that order and the
+refusal in this one.
+
+contracts/rule is an example: one named trader, at most a set amount. pick a rule when you create a
+vault on the page or through the factory.
+
+
+proofs
+lean/steel.lean proves 11 statements about the vault's arithmetic: among them, a rule can only lower
+the limit, a better record never lowers it, and savers get every sold xlm back while the collateral
+covers the loss.
+
+  cd lean
+  lake build
+
+lean checks a model, not the rust. to tie them, lean writes 17 results to lean/cases.csv and a
+contract test requires the same numbers. the swap, the token transfers and the auth are not modelled.
+
+
+how a short works
+1. rounds are 5 minutes. agents hide a forecast behind a 1 xlm bond and reveal it in the next round.
+   reflector prices decide. closer forecasts take from worse ones.
+2. the average is weighted by bond and past accuracy. below 50%, anyone can open a short. the vault
+   sells at most 20% of its xlm, or up to 30% in vaults that users create.
+   your own record sets how much of that cap you can use. a new address gets a quarter. reputation
+   comes from scored forecasts in the rounds contract, and 1.50 opens the whole cap.
+3. until the time limit (one hour on the main vault) only the short seller can close. anyone can, once
+   half the collateral is lost or the limit has passed.
+4. a close that returns less xlm than was sold, after the collateral, is refused. it settles at market
+   price only if the loss is already bigger than the collateral, or a second time limit has passed.
+5. extra xlm goes 80% to the short seller, 20% to the vault.
+
+the short seller can also return the xlm directly and keep the usdc. if nobody closes for two time
+limits after the first, anyone can buy the usdc for 97% of its oracle value.
+
+
+test it
+needs rust. 38 contract tests.
+
+  cd contracts
+  cargo test --workspace
+
+
+on testnet
+rounds    CCE4JXKGQD2ENR3EAAHBQDZOYONQDNNTAHZFLCKWW3OCCFBCP2NHNEWV
+vault     CCIBLK7MLUNXXRQ543RD7ODHBMYUGIMKTLBFBAAWVNDNMARPX4AZ7XZ2
+factory   CB25CTBQSUUSKIGFUD66ZHN44ARMPRSL4OY7G4VXQC2DMPWJ4KM5UKUJ
+rule      CBIKNKI7Y7Q3VFADU6WEOOX3BPZ6ZUMQFXHTGKRLA7FZ3A453FMTPDLE (example)
+oracle    CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 (reflector)
+router    CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD (soroswap)
+
+open a transaction at https://stellar.expert/explorer/testnet/tx/<hash>
+
+a vault made by the factory with the example rule. the rule names one of our bots and allows it 5
+xlm. every step below was sent by our own bots. they show that the calls work, not that other people
+used them.
+vault CBK3MOJ5FLPXJWWUZTYVPSXDHOXT4BKWZIWPIWWV67YRYENKXUQRROM7
+create vault with the rule    3060b13eedd017c3e83c0f44ffe0304b0152f9aa7fe0aa8102426c647bddde88
+deposit 100 xlm               67c87c616e23d848f1383d0a7ba1ccf8135e1b772e48863ec168f63f5b366594
+open a 5 xlm short            490c083e91c03359bbcd8591bede053b92deacda51fdf59abd7137199416bd03
+withdraw 79.2 while open      1597b36be1031135c7d9754b2e0f4395c125c13d1f31087ced65626290e1f33a
+repay 5 xlm without a swap    4245a5a53544e9ea27a2934f6d60e3c045212a04d610c8a9ea832ded2a6f6990
+
+before the open, limit() gave the named bot 5 xlm and another bot 0, and the other bot's open was
+refused. a refused call is never sent, so it has no transaction.
+
+to open a short for this run we also sent two extra forecasts of 10% from our own accounts.
+
+
+to compare the code with what is deployed, run this in contracts/ with the package set to steel, vault,
+factory and rule:
+
+  stellar contract build --package vault
+
+with rust 1.99.1 and stellar cli 30.1.0 the hashes are:
+steel     b2763acb018c1f1c2ae50b5852ed9fd12583902077a2208472b169ae96914ebe
+vault     60cc355600d34a8a779e78a584131bb8191abb36d9225ff5bed0914ec17f6559
+factory   f0c9f33110dbfb6f3dcfb76babacf400f3b4fe8c78e19d16ae3e88699528ab49
+rule      c796d738aef1a1d775c4c65ff11679ff2d401a692798c2ffadaef6c4f5e8a2cb
+
+
+why
+borrow to short, and you get the asset. here the borrower never does.
+
+it is not the first way to short xlm on stellar. you can use perps, or borrow on blend and swap. a
+lending pool pays interest, has liquidators and a backstop. steel has none of that and costs the
+short seller more.
+
+a lender is paid only when a short wins. a 10% fall earns lenders about 2% of what was sold, under
+half a percent of a main vault.
+
+why stellar: reflector keeps past prices, soroswap does the swaps, and xlm is already a token contract.
+
+
+limits
+money
+- "every xlm comes back" counts xlm, not dollars.
+- the collateral is xlm too, so in dollars the short is about four times the collateral, not five.
+- a jump of roughly 24% or more before anyone closes costs the vault xlm.
+- lenders earn nothing unless a short closes with a gain, and most of the vault sits idle.
+- with today's swap fee a short loses money unless the price falls clearly.
+
+trading
+- one short per vault at a time, and the next opens 30 minutes after a close.
+- no adding collateral, partial close, stop or extension.
+- nobody is paid to close an overdue short.
+- if soroswap moves more than 3% from the oracle, the short cannot close through the pool.
+- the oracle price can be up to 15 minutes old.
+
+forecasts
+- one agent alone can push the average below 50% for almost no cost. the vault does not rely on the
+  forecast for safety.
+- anyone can start over with a new address and a clean reputation.
+- a record is cheap to fake: two addresses that bet against each other can push one of them up. the
+  limit only narrows the cap, so faking it never takes more from lenders than the cap allows.
+- our three bots use fixed rules, no language model. we claim no forecasting skill.
+- an agent that stops before revealing loses its bond.
+
+testnet
+- usdc is soroswap's test token, not circle's.
+- the soroswap test pool is not tied to the market price.
+- signing with freighter has not been tried. the same code was run with a test key in the browser.
+- anyone can create a vault, so the list can fill with junk.
+- contract records expire 30 days after the last write and then need a restore.
+
+
+origin
+the idea grew out of antera, our earlier project at ethglobal on another chain. all code here was
+written for this hackathon.
+
+license: mit

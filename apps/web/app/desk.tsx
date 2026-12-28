@@ -23,7 +23,7 @@ import {
   type Memory,
   type Signer,
 } from "./act";
-import { address, amount, holding, reputation, slot, type Vault } from "./chain";
+import { address, amount, blockers, holding, reputation, slot, type Vault } from "./chain";
 
 const tabs = ["lend", "short", "forecast", "new vault"] as const;
 const field = "h-9 min-w-0 flex-1 rounded-full border border-line bg-transparent px-4 tabular-nums";
@@ -98,6 +98,7 @@ export function Desk({
   const [signer, setSigner] = useState<Signer | null>(null);
   const [tab, setTab] = useState<Tab>("lend");
   const [wallet, setWallet] = useState(0n);
+  const [allowed, setAllowed] = useState<bigint | null>(null);
   const [mine, setMine] = useState({ shares: 0n, xlm: 0n });
   const [price, setPrice] = useState(0);
   const [text, setText] = useState("10");
@@ -106,6 +107,7 @@ export function Desk({
   const [strategy, setStrategy] = useState("trend");
   const [percent, setPercent] = useState(20);
   const [term, setTerm] = useState(3_600);
+  const [rule, setRule] = useState("");
   const [pilot, setPilot] = useState<"off" | "on" | "ending">("off");
   const [note, setNote] = useState("");
   const [hash, setHash] = useState("");
@@ -115,11 +117,13 @@ export function Desk({
 
   const refresh = useCallback(async () => {
     if (!signer) return;
-    const [balance, share, [latest]] = await Promise.all([
+    const [balance, share, [latest], limit] = await Promise.all([
       peek(signer.address, deployment.token, "balance", [address(signer.address)]),
       holding(signer.address, vault),
       prices(signer.address),
+      peek(signer.address, vault.address, "limit", [address(signer.address)]),
     ]);
+    setAllowed(BigInt(limit));
     setPrice(latest);
     setWallet(BigInt(balance));
     setMine(share);
@@ -195,9 +199,8 @@ export function Desk({
     return () => clearInterval(timer);
   }, [pilot, signer, strategy, refresh, router]);
 
-  const sell = (vault.xlm * BigInt(Math.round(vault.cap * 100))) / 10_000n;
-  const resting = !trade && vault.resting * 1000 > Date.now();
-  const open = average !== null && average < 50 && !resting;
+  const ceiling = (vault.xlm * BigInt(Math.round(vault.cap * 100))) / 10_000n;
+  const sell = allowed ?? ceiling / 4n;
   const due = trade !== undefined && Number(trade.due) * 1000 < Date.now();
   const called =
     trade !== undefined &&
@@ -219,7 +222,7 @@ export function Desk({
     void run("withdrawing…", async () => withdraw(signer!, vault.address, leaving, gets - 1n));
   }
   const abandoned = trade !== undefined && (Number(trade.due) + 2 * vault.term) * 1000 < Date.now();
-  const tenth = sell / 10n < 1_000_000_000n ? sell / 10n : 1_000_000_000n;
+  const tenth = ceiling / 10n < 1_000_000_000n ? ceiling / 10n : 1_000_000_000n;
   const least = tenth / 5n > 200_000n ? tenth / 5n : 200_000n;
   const worth = trade && price > 0 ? BigInt(Math.round(Number(trade.bought) / price)) : 0n;
 
@@ -234,6 +237,12 @@ export function Desk({
 
   const posting = /^\d+(\.\d{1,7})?$/.test(stake.trim()) ? collateral() : needed;
   const selling = posting * 5n < sell ? posting * 5n : sell;
+  const why = blockers(vault, average);
+  if (signer && wallet < posting)
+    why.push(`your account needs ${amount(posting)} xlm of collateral.`);
+  if (vault.rule && allowed !== null && allowed < (tenth > 1_000_000n ? tenth : 1_000_000n))
+    why.push(`the vault's rule contract allows you ${amount(allowed)} xlm, too little to open.`);
+  const open = why.length === 0;
 
   function openNow() {
     void run("selling on soroswap…", async () => {
@@ -272,6 +281,7 @@ export function Desk({
               if (!confirm("this deletes the test account and anything it holds. continue?"))
                 return;
               forget();
+              setAllowed(null);
               setSigner(null);
               setPilot("off");
             }}
@@ -381,16 +391,17 @@ export function Desk({
               <p className="text-muted">
                 a short is a bet that xlm falls: the vault sells now and buys back later.
               </p>
-              <p className="font-medium">
-                {sell === 0n
-                  ? "this vault is empty, lend to it first."
-                  : resting
-                    ? `a short just closed. the next one can open at ${clockTime(vault.resting)}.`
-                    : open
-                      ? `you can open one now: agents say ${average}% for a rise.`
-                      : "you cannot open one right now."}
+              <p className="text-muted">
+                {ceiling > 0n
+                  ? `your limit is ${amount(sell)} of ${amount(ceiling)} xlm. a good forecast record raises it.`
+                  : "this vault has no xlm yet, so there is no limit to show."}
               </p>
-              {open && sell > 0n ? (
+              <p className="font-medium">
+                {open
+                  ? `you can open one now: agents say ${average}% for a rise.`
+                  : "you cannot open one yet, because:"}
+              </p>
+              {open ? (
                 <ul className="flex list-disc flex-col gap-1 pl-4 text-muted">
                   <li>
                     leave at least {amount(least)} xlm of collateral. the vault sells five times
@@ -407,14 +418,11 @@ export function Desk({
                   <li>no extension, no top up, no stop.</li>
                 </ul>
               ) : (
-                sell > 0n &&
-                !resting && (
-                  <p className="text-muted">
-                    it opens when the agents&apos; chance of a rise is below 50%
-                    {average === null ? "" : `, now ${average}%`}. to help, send a forecast below
-                    50% in the forecast tab. it counts about 10 minutes later.
-                  </p>
-                )
+                <ul className="flex list-disc flex-col gap-1 pl-4 text-muted">
+                  {why.map((reason) => (
+                    <li key={reason}>{reason}</li>
+                  ))}
+                </ul>
               )}
             </>
           )}
@@ -454,7 +462,7 @@ export function Desk({
                 className={field}
               />
               <Button disabled={busy || !signer || !open} onClick={openNow}>
-                short {amount(selling)} xlm
+                {selling > 0n ? `short ${amount(selling)} xlm` : "short"}
               </Button>
             </div>
           )}
@@ -510,6 +518,11 @@ export function Desk({
               {pilot === "on" ? "stop" : "start agent"}
             </Button>
           </div>
+          {pilot === "ending" && (
+            <p className="text-muted">
+              finishing your last forecast. the buttons come back once it is collected.
+            </p>
+          )}
           <p className="text-muted">
             keep this page open or you lose the 1 xlm bond: the next rounds reveal your forecast and
             collect it, about 20 minutes after the last one. freighter asks each time, the test
@@ -551,11 +564,22 @@ export function Desk({
               ))}
             </select>
           </label>
+          <input
+            aria-label="rule contract"
+            value={rule}
+            placeholder="rule contract, optional"
+            onChange={(event) => setRule(event.target.value.trim())}
+            className={field}
+          />
+          <p className="text-muted">
+            your own contract with a limit(backer, offered) function. it can only lower what a short
+            seller may sell. leave empty for no rule.
+          </p>
           <Button
-            disabled={busy || !signer}
+            disabled={busy || !signer || (rule !== "" && !/^C[A-Z2-7]{55}$/.test(rule))}
             onClick={() =>
               run("creating your vault…", async () => {
-                const result = await createVault(signer!, percent, term);
+                const result = await createVault(signer!, percent, term, rule);
                 router.push(`?vault=${result.value}#try`);
                 return result;
               })

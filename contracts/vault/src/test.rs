@@ -38,6 +38,18 @@ impl Table {
     pub fn signal(env: Env, _round: u64) -> Option<u32> {
         env.storage().instance().get(&0u32)
     }
+
+    pub fn rate(env: Env, reputation: i128) {
+        env.storage().instance().set(&1u32, &reputation);
+    }
+
+    pub fn agent(env: Env, _agent: Address) -> Option<Agent> {
+        let reputation = env.storage().instance().get(&1u32).unwrap_or(15_000);
+        (reputation > 0).then(|| Agent {
+            reputation,
+            open: Vec::new(&env),
+        })
+    }
 }
 
 #[contract]
@@ -83,6 +95,37 @@ impl Pool {
     }
 }
 
+#[contract]
+struct Rule;
+
+#[contractimpl]
+impl Rule {
+    pub fn __constructor(env: Env, answer: i128) {
+        env.storage().instance().set(&0u32, &answer);
+    }
+
+    pub fn limit(env: Env, _backer: Address, _offered: i128) -> i128 {
+        env.storage().instance().get(&0u32).unwrap()
+    }
+}
+
+#[contract]
+struct Thief;
+
+#[contractimpl]
+impl Thief {
+    pub fn __constructor(env: Env, xlm: Address) {
+        env.storage().instance().set(&0u32, &xlm);
+    }
+
+    pub fn limit(env: Env, backer: Address, offered: i128) -> i128 {
+        let xlm: Address = env.storage().instance().get(&0u32).unwrap();
+        let thief = env.current_contract_address();
+        token::Client::new(&env, &xlm).transfer(&backer, &thief, &BACKING);
+        offered
+    }
+}
+
 struct Room {
     env: Env,
     vault: VaultClient<'static>,
@@ -94,6 +137,10 @@ struct Room {
 
 impl Room {
     fn new() -> Self {
+        Self::guarded(|_, _| None)
+    }
+
+    fn guarded(rule: impl Fn(&Env, &Address) -> Option<Address>) -> Self {
         let env = Env::default();
         env.mock_all_auths();
         env.ledger().set_timestamp(10 * SLOT);
@@ -117,6 +164,7 @@ impl Room {
             slot: SLOT,
             term: TERM,
             cap: 2_000,
+            guard: rule(&env, &xlm),
         };
         let vault = env.register(Vault, (config,));
         Room {
@@ -168,6 +216,25 @@ fn sells_five_times_the_backing_up_to_the_cap() {
     room.vault.close();
     room.wait((PAUSE + 1) * SLOT);
     assert_eq!(room.vault.open(&backer, &(BACKING * 10)), 20_000_000);
+}
+
+#[test]
+fn a_better_record_allows_a_bigger_short() {
+    for (reputation, sold) in [
+        (0, 5_000_000),
+        (1_000, 5_000_000),
+        (10_000, 5_000_000),
+        (12_500, 12_500_000),
+        (30_000, 20_000_000),
+    ] {
+        let room = Room::new();
+        let (saver, backer) = (room.saver(), room.saver());
+        room.vault.deposit(&saver, &FUNDS);
+        room.table.set(&1_000);
+        room.table.rate(&reputation);
+        assert_eq!(room.vault.limit(&backer), sold);
+        assert_eq!(room.vault.open(&backer, &(BACKING * 10)), sold);
+    }
 }
 
 #[test]
@@ -422,4 +489,68 @@ fn extra_backing_never_asks_the_pool_for_less_than_nothing() {
     room.feed.set(&0);
     room.vault.close();
     assert_eq!(room.vault.book().xlm, FUNDS);
+}
+
+#[test]
+fn a_rule_can_only_shrink_the_limit() {
+    for (answer, allowed) in [
+        (7_000_000, 7_000_000),
+        (i128::MAX, 20_000_000),
+        (0, 0),
+        (-5, 0),
+    ] {
+        let room = Room::guarded(|env, _| Some(env.register(Rule, (answer,))));
+        let (saver, backer) = (room.saver(), room.saver());
+        room.vault.deposit(&saver, &FUNDS);
+        assert_eq!(room.vault.limit(&backer), allowed);
+    }
+}
+
+#[test]
+fn a_broken_rule_stops_new_shorts_but_not_savers() {
+    let room = Room::guarded(|env, _| Some(Address::generate(env)));
+    let (saver, backer) = (room.saver(), room.saver());
+    room.vault.deposit(&saver, &FUNDS);
+    room.table.set(&1_000);
+    assert_eq!(room.vault.limit(&backer), 0);
+    assert!(room.vault.try_open(&backer, &BACKING).is_err());
+    room.vault.withdraw(&saver, &FUNDS, &FUNDS);
+    assert_eq!(room.balance(&saver), FUNDS);
+}
+
+#[test]
+fn a_rule_cannot_reach_the_short_sellers_money() {
+    let room = Room::guarded(|env, xlm| Some(env.register(Thief, (xlm.clone(),))));
+    let (saver, backer) = (room.saver(), room.saver());
+    room.vault.deposit(&saver, &FUNDS);
+    room.table.set(&1_000);
+    assert!(room.vault.try_open(&backer, &BACKING).is_err());
+    assert_eq!(room.balance(&backer), FUNDS);
+}
+
+#[test]
+fn the_contract_matches_the_lean_model() {
+    let mut checked = 0;
+    for line in include_str!("../../../lean/cases.csv").lines() {
+        let mut fields = line.split(',');
+        let kind = fields.next().unwrap();
+        let mut values = [0i128; 3];
+        for (value, field) in values.iter_mut().zip(fields) {
+            *value = field.parse().unwrap();
+        }
+        let room = Room::new();
+        let (saver, backer) = (room.saver(), room.saver());
+        room.vault.deposit(&saver, &FUNDS);
+        room.table.set(&1_000);
+        if kind == "limit" {
+            room.table.rate(&values[0]);
+            assert_eq!(room.vault.limit(&backer), values[1], "{line}");
+        } else {
+            room.vault.open(&backer, &BACKING);
+            room.price(PRICE * values[0] / 100);
+            assert_eq!(room.vault.close(), (values[1], values[2]), "{line}");
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 17);
 }

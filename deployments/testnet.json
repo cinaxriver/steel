@@ -6,21 +6,117 @@
   "min_bond": "10000000",
   "deploy_tx": "9ae713a6711d984de4b3a6442dba3b1823012e904d7d4a7d825b3e1df5b4c88f",
   "vault": {
-    "contract": "CA3PB2YV75GJ5N3LS56YMKMTQERA4WFEOR7PU3D6PRIAHRE4BOCZEGYS",
+    "contract": "CCIBLK7MLUNXXRQ543RD7ODHBMYUGIMKTLBFBAAWVNDNMARPX4AZ7XZ2",
     "router": "CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD",
     "usdc": "CB3TLW74NBIOT3BUWOZ3TUM6RFDF6A4GVIRUQRQZABG5KPOUL4JJOV2F",
     "cap": 2000,
     "term": 3600,
-    "deploy_tx": "9287d1d62221abfe87168471c3b2fd4a10b4a264d87c293237bda66dcc1d718e",
-    "deposit_tx": "cb3b04aa8e6376ae06969758ec28b61fa89f4a807dd4c7e7c72cbd4ddee81846",
-    "wasm": "c7bdbef9c29fd4b08a552cb0c9a23ce641c8169de156fce1fb2af5b1d21ed6a2"
+    "deploy_tx": "ea43c2952fde1e2908cce2480f41e7c2863a38060d28698a56a118d015d83a9b",
+    "deposit_tx": "ffbb9134e5afa2502b66fcde6424493bd835932b774f7ccbd85d336534877a3c",
+    "wasm": "60cc355600d34a8a779e78a584131bb8191abb36d9225ff5bed0914ec17f6559"
   },
   "agents": {
-    "trend": "GDIXWYZVF5ZXDN46TWWQZECBUFICUV6EM4B7EZJDZF4ZPCEVJM6RDCKV",
-    "revert": "GATTPY7OIM3IWQ7RT5TFMZ6PEZ5DL3MYFQHQXBE74IGWBCQQQYUMEDQC",
-    "calm": "GAY7OV3UZQMRM2GOILB2ED5V26JHNVV64RWDGRN7T3V2RQBIGCLMBDSQ"
+    "trend": "GBAWKC6IS4HODFPUTG6PW7ESP7GIIUHAIKVPAR6O6DKU4FQJMQIHBEQF",
+    "revert": "GAET7K2S52SHX2VIPWUPHNB7NO5QSSAR4UZ5LBUDDDYXKV3SO7LVCNEE",
+    "calm": "GAWLGPLBRL2MI2QWURVXLSX3YVNUVGFG42N3LUKBPQ4RCYULVHPRPL75"
   },
   "earlier": [
+    {
+      "vault": {
+        "contract": "CDGQEB5PMEJFAGHZ7GLLNDBN22VQGDOLGD7N7PUADGXC2YFX5DCD2L6W",
+        "router": "CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD",
+        "usdc": "CB3TLW74NBIOT3BUWOZ3TUM6RFDF6A4GVIRUQRQZABG5KPOUL4JJOV2F",
+        "cap": 2000,
+        "term": 3600,
+        "deploy_tx": "a9184bfde357558ba8e3dc1afa0622ec4c2f8ca4ace526357c9610473dd2e5b6",
+        "deposit_tx": "4f881b97e1c339148088a491b63536f7efaa1f6d37fdce3d2496c58dabb1e8be",
+        "wasm": "cebbb951b9a98d2b1fbc5a85532f715d3f40513cc9fdca4429132911bdc6e31a"
+      },
+      "factory": {
+        "contract": "CBF2DTTB4H2SQ3IVJNYAPVSNJNSPKX2YA5PZ4XBHYOMXYGF67LMTXDT5",
+        "deploy_tx": "652f393970a149a77a3d4ebdb26efd5fd1b8df1a0dd93a51a4f7be2ad5ff5f0b",
+        "wasm": "b0ec03272b96e7ff324be1a95037caea352a9d7d6c8ff8630049a5579ac59293"
+      },
+      "trade": {
+        "sold": "5",
+        "back": "4.97",
+        "result": "paid the 0.03 xlm difference",
+        "before": "100",
+        "after": "100",
+        "open_tx": "a43e0ee453800b5d60a95f30b7329471d72b4cb0edf47563783526b9b026f83d",
+        "close_tx": "5ad1bf1c12c733422071ac60305ababc417e9ce094b18e29d3b1e6410d60de41"
+      },
+      "proof": [
+        {
+          "label": "a vault created from the factory",
+          "tx": "de08d6654b429f05f14d756a849e6855ec3a51ae51ae2c04a01593275da8b9af"
+        },
+        {
+          "label": "100 xlm deposited in it",
+          "tx": "8d75184d842fc0af3bcc2b0542031ca8c26f8f7a8e1481fbd06f966d2aa0e112"
+        },
+        {
+          "label": "a short opened by an agent with a record",
+          "tx": "ad670e94a98f954bb9d7daea18771bebbdd6a370d1b9e81f9b830c367b3bc957"
+        },
+        {
+          "label": "a saver left while it was open",
+          "tx": "83c20fde9811af52f96fd6c6e9f2497ac7ce957b531e4071ca7f0827d0e9097c"
+        },
+        {
+          "label": "all the sold xlm repaid without the pool",
+          "tx": "f966462b639f96fec4166dacc3073e5913f85b2c6f1dabc6aa448ceb92356906"
+        }
+      ]
+    },
+    {
+      "vault": {
+        "contract": "CA3PB2YV75GJ5N3LS56YMKMTQERA4WFEOR7PU3D6PRIAHRE4BOCZEGYS",
+        "router": "CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD",
+        "usdc": "CB3TLW74NBIOT3BUWOZ3TUM6RFDF6A4GVIRUQRQZABG5KPOUL4JJOV2F",
+        "cap": 2000,
+        "term": 3600,
+        "deploy_tx": "9287d1d62221abfe87168471c3b2fd4a10b4a264d87c293237bda66dcc1d718e",
+        "deposit_tx": "cb3b04aa8e6376ae06969758ec28b61fa89f4a807dd4c7e7c72cbd4ddee81846",
+        "wasm": "c7bdbef9c29fd4b08a552cb0c9a23ce641c8169de156fce1fb2af5b1d21ed6a2"
+      },
+      "factory": {
+        "contract": "CB244U4TU565RR5R5OEXQJFB6P34FBJW2OUN6YLVACQJXGXIHCGHEU4C",
+        "deploy_tx": "fc2ac33ec3026735b600a4cb49460a763b7b8792307d59753d42f897429e858b",
+        "wasm": "b0ec03272b96e7ff324be1a95037caea352a9d7d6c8ff8630049a5579ac59293"
+      },
+      "trade": {
+        "sold": "20",
+        "back": "19.88",
+        "result": "paid the 0.12 xlm difference",
+        "before": "100",
+        "after": "100",
+        "open_tx": "1382094649f9b1bd5fe4e61922b9582a31814aca299713ad48cdf5f0233c2731",
+        "close_tx": "8fcc782677f1fe6b8c1790b70323ca3d1a937c89081074c483d407cb9ef6e9ac"
+      },
+      "proof": [
+        {
+          "label": "a vault created from the factory",
+          "tx": "0591dbf27c2ee090554258883b0d097e32e9b281921b5d239855c79c8902c9cd"
+        },
+        {
+          "label": "100 xlm deposited in it",
+          "tx": "dae3195e46b770e15bee710fa1249fbcf9d2ca72503eaf0fca1d1f52380c7aa2"
+        },
+        {
+          "label": "a 20 xlm short opened",
+          "tx": "5b048af7e068d6ed0c59d749ccbf1fd0b0443d91fe526f559ee2af44ae450636"
+        },
+        {
+          "label": "the saver left with 76.8 while it was open",
+          "tx": "4bbebe985f59096990a891083343a348a62bab734697d5e55d735effef4e307b"
+        },
+        {
+          "label": "all 20 xlm repaid without the pool",
+          "tx": "8edfc252559f6345ebd34c55f444643734043989bff0df2689469432bdded1b2"
+        }
+      ]
+    },
     {
       "vault": {
         "contract": "CD5U4GBXHCVQ6AMK4D3W5VKEDLQCZESSMLL2LBLINM456S4GQCNVB5QR",
@@ -311,40 +407,40 @@
       }
     }
   ],
-  "trade": {
-    "sold": "20",
-    "back": "19.88",
-    "result": "paid the 0.12 xlm difference",
-    "before": "100",
-    "after": "100",
-    "open_tx": "1382094649f9b1bd5fe4e61922b9582a31814aca299713ad48cdf5f0233c2731",
-    "close_tx": "8fcc782677f1fe6b8c1790b70323ca3d1a937c89081074c483d407cb9ef6e9ac"
-  },
   "factory": {
-    "contract": "CB244U4TU565RR5R5OEXQJFB6P34FBJW2OUN6YLVACQJXGXIHCGHEU4C",
-    "deploy_tx": "fc2ac33ec3026735b600a4cb49460a763b7b8792307d59753d42f897429e858b",
-    "wasm": "b0ec03272b96e7ff324be1a95037caea352a9d7d6c8ff8630049a5579ac59293"
+    "contract": "CB25CTBQSUUSKIGFUD66ZHN44ARMPRSL4OY7G4VXQC2DMPWJ4KM5UKUJ",
+    "deploy_tx": "0c99f4fd56c1f8a999b9fbd8040ae51a3c83264215bac604c2de811a412fa5ef",
+    "wasm": "f0c9f33110dbfb6f3dcfb76babacf400f3b4fe8c78e19d16ae3e88699528ab49"
   },
   "proof": [
     {
-      "label": "a vault created from the factory",
-      "tx": "0591dbf27c2ee090554258883b0d097e32e9b281921b5d239855c79c8902c9cd"
+      "label": "a vault created from the factory with a rule contract",
+      "tx": "3060b13eedd017c3e83c0f44ffe0304b0152f9aa7fe0aa8102426c647bddde88"
     },
     {
       "label": "100 xlm deposited in it",
-      "tx": "dae3195e46b770e15bee710fa1249fbcf9d2ca72503eaf0fca1d1f52380c7aa2"
+      "tx": "67c87c616e23d848f1383d0a7ba1ccf8135e1b772e48863ec168f63f5b366594"
     },
     {
-      "label": "a 20 xlm short opened",
-      "tx": "5b048af7e068d6ed0c59d749ccbf1fd0b0443d91fe526f559ee2af44ae450636"
+      "label": "a short opened by the trader the rule names, capped by the rule",
+      "tx": "490c083e91c03359bbcd8591bede053b92deacda51fdf59abd7137199416bd03"
     },
     {
-      "label": "the saver left with 76.8 while it was open",
-      "tx": "4bbebe985f59096990a891083343a348a62bab734697d5e55d735effef4e307b"
+      "label": "a saver left while it was open",
+      "tx": "1597b36be1031135c7d9754b2e0f4395c125c13d1f31087ced65626290e1f33a"
     },
     {
-      "label": "all 20 xlm repaid without the pool",
-      "tx": "8edfc252559f6345ebd34c55f444643734043989bff0df2689469432bdded1b2"
+      "label": "all the sold xlm repaid without the pool",
+      "tx": "4245a5a53544e9ea27a2934f6d60e3c045212a04d610c8a9ea832ded2a6f6990"
     }
-  ]
+  ],
+  "rule": {
+    "contract": "CBIKNKI7Y7Q3VFADU6WEOOX3BPZ6ZUMQFXHTGKRLA7FZ3A453FMTPDLE",
+    "trader": "GBAWKC6IS4HODFPUTG6PW7ESP7GIIUHAIKVPAR6O6DKU4FQJMQIHBEQF",
+    "most": "5",
+    "deploy_tx": "7ff96d0dc60cebb9b1fc8cb1bdbbb1fc2fb123a106a1c606db3861045e54a9b5",
+    "wasm": "c796d738aef1a1d775c4c65ff11679ff2d401a692798c2ffadaef6c4f5e8a2cb",
+    "vault": "CBK3MOJ5FLPXJWWUZTYVPSXDHOXT4BKWZIWPIWWV67YRYENKXUQRROM7"
+  },
+  "trade": null
 }

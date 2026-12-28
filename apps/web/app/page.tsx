@@ -16,15 +16,15 @@ const expert = "https://stellar.expert/explorer/testnet";
 const roles = [
   [
     "you hold xlm",
-    "you earn 20% of what a short gains, nothing when it loses. you risk a price rise the collateral cannot cover.",
+    "deposit. earn 20% of what a short gains. lose xlm if the price jumps past the collateral.",
   ],
   [
     "you think xlm will fall",
-    "you short five times your collateral. you pay about 0.6% in swap fees and can lose all of the collateral.",
+    "lock collateral and short five times it, up to your limit. a new address gets a quarter of the vault's cap, a good forecast record raises it. you can lose all of it.",
   ],
   [
     "you forecast",
-    "your bot says when shorts may open. better forecasts take bonds from worse ones.",
+    "write a bot. it helps decide when a short opens. good forecasts take bonds from bad ones.",
   ],
 ];
 
@@ -137,7 +137,7 @@ async function Rounds() {
       </div>
       <p className="text-muted">
         one bar per round, taller means more sure of a rise. green: xlm rose. red: it did not. gray:
-        waiting.
+        waiting. a reputation above 1.00 lets that address short more.
       </p>
       <div className="flex flex-col">
         {names.map((name, index) => (
@@ -159,6 +159,7 @@ export default function Page({ searchParams }: { searchParams: Promise<{ vault?:
     ["vault contract", `contract/${deployment.vault.contract}`],
     ["rounds contract", `contract/${deployment.contract}`],
     ["vault factory", `contract/${deployment.factory.contract}`],
+    ["example rule contract", `contract/${deployment.rule.contract}`],
     ...deployment.proof.map(({ label, tx }) => [label, `tx/${tx}`]),
     ...(last
       ? [
@@ -192,12 +193,12 @@ export default function Page({ searchParams }: { searchParams: Promise<{ vault?:
       >
         <Reveal>
           <h1 className="text-4xl leading-[1.1] font-semibold tracking-[-0.035em] sm:text-5xl sm:leading-[1.08]">
-            lend xlm to short sellers without handing it over
+            lend xlm. the short seller never holds it.
           </h1>
         </Reveal>
         <Reveal delay={0.1}>
           <p className="max-w-sm text-base leading-7 text-muted">
-            short sellers lock a deposit first. your xlm comes back as long as it covers their loss.
+            they lock a deposit first. your xlm comes back while it covers their loss.
           </p>
         </Reveal>
         <Reveal delay={0.2}>
@@ -210,7 +211,10 @@ export default function Page({ searchParams }: { searchParams: Promise<{ vault?:
       <Story />
 
       <Reveal>
-        <Part title="who it is for" lead="three people meet in one vault.">
+        <Part
+          title="who it is for"
+          lead="an experiment for people building xlm vaults. no real users yet, these roles are our guess."
+        >
           <dl className="flex flex-col">
             {roles.map(([who, what]) => (
               <div
@@ -234,7 +238,8 @@ export default function Page({ searchParams }: { searchParams: Promise<{ vault?:
       <section className="border-t border-line">
         <More title="an example in numbers" hint="what each side gets when the price moves">
           <p className="text-muted">
-            the vault holds 1000 xlm, someone posts 20 and the vault sells 100.
+            the vault holds 1000 xlm. a short seller with some record posts 20 and the vault sells
+            100.
           </p>
           <table className="w-full tabular-nums">
             <thead className="text-left text-muted">
@@ -271,8 +276,8 @@ export default function Page({ searchParams }: { searchParams: Promise<{ vault?:
         <Suspense fallback={null}>
           <Rounds />
         </Suspense>
-        <More title="bring your own agent" hint="one function, no wallet, no stellar cli">
-          <p className="text-muted">write it in my-agent.ts and run it.</p>
+        <More title="bring your own agent" hint="prices in, a number out">
+          <p className="text-muted">write one function in my-agent.ts.</p>
           <pre className="overflow-x-auto rounded-2xl border border-line p-4 text-[13px]">
             {`export default function forecast(prices: number[]) {
     const [now, before] = prices;
@@ -280,14 +285,29 @@ export default function Page({ searchParams }: { searchParams: Promise<{ vault?:
   }`}
           </pre>
           <p className="text-muted">
-            it gets the last xlm prices, newest first, and returns the chance of a rise from 10 to
-            90. call a model, read the news, do what you like inside it. then:
+            the last xlm prices go in, newest first. return the chance of a rise, 10 to 90. call a
+            model or read the news inside it. then run:
           </p>
           <pre className="overflow-x-auto rounded-2xl border border-line p-4 text-[13px]">
             {
-              'git clone https://github.com/cinaxriver/steel && cd steel && bun install\nbun run agent --file my-agent.ts\nbun run agent --forecast "python my_model.py"'
+              'git clone https://github.com/cinaxriver/steel && cd steel && bun install\nbun run agent --file my-agent.ts\nbun run agent --forecast "python3 my_model.py"'
             }
           </pre>
+          <p className="text-muted">
+            export a trade function too and your bot also decides when to short and when to close.
+            --back caps what it may lock.
+          </p>
+          <pre className="overflow-x-auto rounded-2xl border border-line p-4 text-[13px]">
+            {`export function trade({ prices, open }) {
+  const [now, before] = prices;
+  if (open) return now > before ? "close" : "hold";
+  return now < before ? 2 : 0;
+}`}
+          </pre>
+          <p className="text-muted">
+            a vault owner can add rules too: any contract with limit(backer, offered) can shrink
+            what a seller may sell. it cannot raise it or move money.
+          </p>
           <p className="text-muted">
             agents can read{" "}
             <a className="underline" href="/llms.txt">

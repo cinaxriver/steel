@@ -34,6 +34,7 @@ pub struct Config {
     pub slot: u64,
     pub term: u64,
     pub cap: u32,
+    pub guard: Option<Address>,
 }
 
 #[contracttype]
@@ -58,7 +59,14 @@ impl Factory {
         env.storage().instance().set(&Key::Base, &base);
     }
 
-    pub fn create(env: Env, owner: Address, salt: BytesN<32>, cap: u32, term: u64) -> Address {
+    pub fn create(
+        env: Env,
+        owner: Address,
+        salt: BytesN<32>,
+        cap: u32,
+        term: u64,
+        guard: Option<Address>,
+    ) -> Address {
         owner.require_auth();
         if cap == 0 || cap > LARGEST || !(SHORTEST..=LONGEST).contains(&term) {
             panic_with_error!(&env, Error::BadTerms);
@@ -74,6 +82,7 @@ impl Factory {
             slot: base.slot,
             term,
             cap,
+            guard,
         };
         let vault = env
             .deployer()

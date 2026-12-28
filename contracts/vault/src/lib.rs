@@ -11,6 +11,8 @@ const FULL: i128 = 10_000;
 const TOLERANCE: i128 = 300;
 const HALF: u32 = 5_000;
 const LEVERAGE: i128 = 5;
+const START: i128 = 10_000;
+const NEWCOMER: i128 = 2_500;
 const SHARE: i128 = 8_000;
 const UNIT: i128 = 100_000_000_000_000;
 const DUST: i128 = 1_000_000;
@@ -38,9 +40,16 @@ pub trait Oracle {
     fn lastprice(env: Env, asset: Asset) -> Option<PriceData>;
 }
 
+#[contracttype]
+pub struct Agent {
+    pub reputation: i128,
+    pub open: Vec<u64>,
+}
+
 #[contractclient(name = "SignalClient")]
 pub trait Signal {
     fn signal(env: Env, round: u64) -> Option<u32>;
+    fn agent(env: Env, agent: Address) -> Option<Agent>;
 }
 
 #[contractclient(name = "RouterClient")]
@@ -56,6 +65,11 @@ pub trait Router {
     ) -> Vec<i128>;
 }
 
+#[contractclient(name = "GuardClient")]
+pub trait Guard {
+    fn limit(env: Env, backer: Address, offered: i128) -> i128;
+}
+
 #[contracttype]
 #[derive(Clone)]
 pub struct Config {
@@ -68,6 +82,7 @@ pub struct Config {
     pub slot: u64,
     pub term: u64,
     pub cap: u32,
+    pub guard: Option<Address>,
 }
 
 #[contracttype]
@@ -175,7 +190,6 @@ impl Vault {
     }
 
     pub fn open(env: Env, backer: Address, backing: i128) -> i128 {
-        backer.require_auth();
         idle(&env);
         let config = Self::config(env.clone());
         let mut book = Self::book(env.clone());
@@ -189,10 +203,11 @@ impl Vault {
             _ => panic_with_error!(&env, Error::NoSignal),
         }
         let limit = book.xlm * i128::from(config.cap) / FULL;
-        let sold = (backing * LEVERAGE).min(limit);
+        let sold = (backing * LEVERAGE).min(Self::limit(env.clone(), backer.clone()));
         if backing <= 0 || sold < DUST.max((limit / SMALLEST).min(CEILING)) {
             panic_with_error!(&env, Error::BadAmount);
         }
+        backer.require_auth();
         let Some(price) = quote(&env, &config) else {
             panic_with_error!(&env, Error::NoPrice);
         };
@@ -287,6 +302,23 @@ impl Vault {
         send(&env, &config.usdc, &position.backer, position.bought);
         send(&env, &config.xlm, &position.backer, position.backing);
         paid
+    }
+
+    pub fn limit(env: Env, backer: Address) -> i128 {
+        let config = Self::config(env.clone());
+        let book = Self::book(env.clone());
+        let reputation = SignalClient::new(&env, &config.steel)
+            .agent(&backer)
+            .map_or(START, |agent| agent.reputation);
+        let share = (NEWCOMER + (reputation - START) * 3 / 2).clamp(NEWCOMER, FULL);
+        let offered = book.xlm * i128::from(config.cap) / FULL * share / FULL;
+        let Some(guard) = config.guard else {
+            return offered;
+        };
+        match GuardClient::new(&env, &guard).try_limit(&backer, &offered) {
+            Ok(Ok(allowed)) => allowed.clamp(0, offered),
+            _ => 0,
+        }
     }
 
     pub fn shares(env: Env, owner: Address) -> i128 {

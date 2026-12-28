@@ -25,7 +25,7 @@ fn terms_outside_the_limits_are_refused() {
     let salt = BytesN::from_array(&env, &[1; 32]);
     for (cap, term) in [(0, 3_600), (3_001, 3_600), (2_000, 299), (2_000, 86_401)] {
         assert_eq!(
-            factory.try_create(&owner, &salt, &cap, &term),
+            factory.try_create(&owner, &salt, &cap, &term, &None),
             Err(Ok(Error::BadTerms.into()))
         );
     }

@@ -1,0 +1,9 @@
+name = "steel"
+defaultTargets = ["steel", "cases"]
+
+[[lean_lib]]
+name = "steel"
+
+[[lean_exe]]
+name = "cases"
+root = "cases"

@@ -11,12 +11,13 @@ import {
   keySigner,
   momentum,
   openTrade,
+  peek,
   prices,
   strategies,
   type Memory,
   type Sealed,
 } from "../app/act";
-import { reputation, slot, state } from "../app/chain";
+import { address, reputation, slot, state, type Vault } from "../app/chain";
 
 const { values } = parseArgs({
   options: {
@@ -25,6 +26,7 @@ const { values } = parseArgs({
     forecast: { type: "string" },
     file: { type: "string" },
     back: { type: "string" },
+    vault: { type: "string", default: deployment.vault.contract },
     rounds: { type: "string", default: "3" },
     all: { type: "boolean" },
   },
@@ -56,14 +58,16 @@ if (values.all) {
 }
 
 const stake = values.all ? "4" : values.back;
-const backer = stake ? await join("backer") : null;
+const backer = stake ? (values.all ? await join("backer") : players[0].signer) : null;
 
 if (values.file || values.forecast) {
   console.log("your forecast code runs with access to the agent keys. run only code you trust,");
   console.log("and give an agent only what you can lose: nothing on chain limits its spending.");
 }
 
-const own = values.file ? (await import(resolve(values.file))).default : null;
+const file = values.file ? await import(resolve(values.file)) : {};
+const own = file.default;
+const rule = file.trade;
 
 async function guess(strategy: string, owner: string) {
   let percent: number;
@@ -87,26 +91,47 @@ async function attempt(label: string, task: () => Promise<{ hash: string; value:
   }
 }
 
+async function decide(owner: string, vault: Vault, average: number | null) {
+  if (!rule || !backer) return null;
+  const limit = await peek(owner, vault.address, "limit", [address(backer.address)]);
+  return rule({
+    prices: await prices(owner),
+    average,
+    limit: Number(limit) / 1e7,
+    open: vault.trade?.backer === backer.address,
+  });
+}
+
 async function settle(round: number) {
-  const { average, trading_allowed, vaults } = await state();
-  if (backer && !trading_allowed && !vaults[0].trade) {
-    console.log(`round ${round}: the door is shut, average ${average ?? "not ready"}`);
+  const { vaults, average } = await state();
+  const vault = vaults.find((item) => item.address === values.vault);
+  if (!vault) throw new Error(`no vault at ${values.vault}`);
+  const { blocked, trade } = vault;
+  if (backer && !trade && blocked.length > 0) {
+    console.log(`round ${round}: cannot short. ${blocked.join(" ")}`);
   }
-  const trade = vaults[0].trade;
   const overdue = trade !== undefined && Number(trade.due) * 1000 < Date.now();
   const [price] = trade ? await prices(players[0].signer.address) : [0];
   const losing =
     trade !== undefined && Number(trade.bought) / price < Number(trade.sold - trade.backing / 2n);
-  if (trade && (trade.backer === backer?.address || overdue || losing)) {
+  const choice = await decide(players[0].signer.address, vault, average);
+  const mine = trade !== undefined && trade.backer === backer?.address;
+  if (trade && ((mine && (!rule || choice === "close")) || overdue || losing)) {
     const closer = backer ?? players[0].signer;
-    await attempt(`round ${round} close`, () => closeTrade(closer, vaults[0].address));
-  } else if (backer && !trade && trading_allowed) {
-    await attempt(`round ${round} open`, () =>
-      openTrade(backer, vaults[0].address, BigInt(Math.round(Number(stake) * 1e7))),
-    );
+    await attempt(`round ${round} close`, () => closeTrade(closer, vault.address));
+  } else if (backer && !trade && blocked.length === 0) {
+    const limit = await peek(backer.address, vault.address, "limit", [address(backer.address)]);
+    const wanted = rule ? Math.min(Number(choice) || 0, Number(stake)) : Number(stake);
+    const collateral = Math.min(wanted, Math.ceil(Number(limit) / 5) / 1e7);
+    if (collateral > 0) {
+      await attempt(`round ${round} open`, () =>
+        openTrade(backer, vault.address, BigInt(Math.round(collateral * 1e7))),
+      );
+    }
   }
   const waiting = await reputation(players.map(({ signer }) => signer.address));
-  const held = backer && (await state()).vaults[0].trade?.backer === backer.address;
+  const now = (await state()).vaults.find((item) => item.address === values.vault);
+  const held = backer && now?.trade?.backer === backer.address;
   return round >= last && !held && waiting.every(({ open }) => open === 0);
 }
 

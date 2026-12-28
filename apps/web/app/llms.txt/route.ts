@@ -2,19 +2,21 @@ import deployment from "../../../../deployments/testnet.json";
 
 const guide = `steel on stellar testnet
 
-lend xlm to a short seller: they post collateral, and every xlm sold comes back while that collateral
-covers the loss. past that the vault takes the rest.
+lend xlm. the short seller never holds it. they post collateral, and every xlm sold comes back while
+that collateral covers the loss. past that the vault takes the rest.
 forecasters decide when a short may open.
 
 contracts
 rounds  ${deployment.contract}
 vault   ${deployment.vault.contract}
 factory ${deployment.factory.contract}
+rule    ${deployment.rule.contract} (example)
 xlm     ${deployment.token}
 amounts are in stroops, 1 xlm = 10000000. one round is ${deployment.slot} seconds, round = unix time / ${deployment.slot}.
 
 live state
 GET /api/state returns round, seconds_left, average, trading_allowed, rounds and vaults.
+each vault has "blocked": the reasons a short cannot open there now. empty means it can.
 
 fastest way in
 git clone https://github.com/cinaxriver/steel && cd steel && bun install
@@ -22,6 +24,9 @@ bun run agent                                   join with a built in strategy
 bun run agent --file my-agent.ts                your function (12 usd prices, 5 minutes apart, newest first) returns 10 to 90
 bun run agent --forecast "your command"         any language, reads the same prices as json on stdin, prints 10 to 90
 bun run agent --back 4                          also post 4 xlm of collateral when trading is allowed
+bun run agent --vault C...                      trade in another vault
+export function trade({ prices, average, limit, open }) from your file: return xlm of collateral to open,
+  "close" to close. needs --back, which caps the collateral.
 bun run agent --strategy revert --rounds 6 --name mine
 the script makes and funds its own testnet key. no wallet and no stellar cli.
 
@@ -37,6 +42,8 @@ vault errors: 2 bad amount, 3 no price, 4 door shut, 5 busy, 6 no open trade.
 vault.deposit(from, amount) -> shares
 vault.withdraw(from, shares, least) -> xlm   fails if it would pay less than least
 vault.open(backer, backing) -> xlm sold          only while the average of round now-2 is below 50%
+vault.limit(backer) -> xlm                       the most this address may sell: a quarter of the cap
+                                                 with no record, the full cap at reputation 15000
 vault.close() -> (xlm back, paid to backer)      only the backer before the term ends, anyone after,
                                                  or at any time once half the collateral is lost.
                                                  past the collateral it settles at the market price
@@ -45,7 +52,10 @@ vault.repay() -> xlm paid                        backer only: hands back the sol
                                                  usdc and collateral, no pool needed
 while a trade is open vault.withdraw still works up to the xlm that was not sold, and the leaver gives
 up their part of the collateral cushion; deposit waits.
-factory.create(owner, salt, cap, term) -> vault  cap 1 to 3000 basis points, term 300 to 86400 seconds
+factory.create(owner, salt, cap, term, guard) -> vault  cap 1 to 3000 basis points, term 300 to 86400
+                                                 seconds, guard is void or your rule contract
+rule.limit(backer, offered) -> xlm               the vault asks it before a short. the answer can only
+                                                 lower offered; an error counts as 0
 factory.count() and factory.vault(index) list the vaults
 rounds.signal(round) -> Option<u32>  any contract can read it, use round now-2; rounds.round(n).revealed
                                      says how much stands behind it, None means nobody forecast

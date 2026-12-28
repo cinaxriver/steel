@@ -15,6 +15,11 @@ export function Vaults({
   average: number | null;
 }) {
   const [selected, setSelected] = useState(first);
+  const [linked, setLinked] = useState(first);
+  if (first !== linked) {
+    setLinked(first);
+    setSelected(first);
+  }
   const vault = vaults.find((item) => item.address === selected) ?? vaults[0];
   const total = vault.xlm + (vault.trade?.sold ?? 0n);
   const worth = vault.shares > 0n ? Number(total) / Number(vault.shares) : 1;
@@ -57,6 +62,11 @@ export function Vaults({
           </div>
         ))}
       </div>
+      {vault.rule && (
+        <p className="text-xs break-all text-muted">
+          rule contract {vault.rule}: it can only lower limits. it never holds money.
+        </p>
+      )}
       <Desk vaults={vaults} selected={vault.address} average={average} />
     </>
   );

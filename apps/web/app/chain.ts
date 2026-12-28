@@ -24,6 +24,7 @@ export type Vault = {
   cap: number;
   term: number;
   resting: number;
+  rule: string | null;
   trade?: Trade;
 };
 
@@ -135,6 +136,7 @@ export async function vaults(): Promise<Vault[]> {
         cap: Number(fields.Config.cap) / 100,
         term: Number(fields.Config.term),
         resting: (Number(fields.Book?.closed ?? 0n) + 7) * deployment.slot,
+        rule: (fields.Config.guard ?? null) as string | null,
         trade: fields.Position as Trade | undefined,
       },
     ];
@@ -150,6 +152,20 @@ export async function holding(owner: string, vault: Vault) {
   return { shares, xlm: vault.shares > 0n ? (total * shares) / vault.shares : 0n };
 }
 
+export function blockers(vault: Vault, average: number | null) {
+  const reasons: string[] = [];
+  const minutes = Math.ceil((vault.resting - Date.now() / 1000) / 60);
+  if (vault.trade) reasons.push("a short is already open, one at a time.");
+  else if (minutes > 0) reasons.push(`the last short just closed, wait about ${minutes} more min.`);
+  if (vault.xlm === 0n && !vault.trade) reasons.push("the vault is empty, lend to it first.");
+  if (average === null) {
+    reasons.push("no forecast counts for this round. one sent now counts in about 10 minutes.");
+  } else if (average >= 50) {
+    reasons.push(`agents say ${average}% for a rise, it must be below 50%.`);
+  }
+  return reasons;
+}
+
 export async function state() {
   const [list, table] = await Promise.all([rounds(), vaults()]);
   const now = slot();
@@ -161,6 +177,6 @@ export async function state() {
     average,
     trading_allowed: average !== null && average < 50,
     rounds: list,
-    vaults: table,
+    vaults: table.map((vault) => ({ ...vault, blocked: blockers(vault, average) })),
   };
 }

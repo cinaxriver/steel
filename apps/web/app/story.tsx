@@ -28,7 +28,7 @@ function scene(
   return [
     {
       title: "you lend xlm",
-      text: "deposit into the vault and own a share of it. take it back in one transaction. while a short is open you can leave early with your part of what was not sold, for a cut of up to 4% (6% in the largest vaults) that stays with the others.",
+      text: "deposit and get shares. withdraw in one transaction. leave during a short and you take your part of what was not sold, for a cut of up to 4% (6% in the largest vaults).",
       view: "10 30 400 300",
       focus: ["saver", "vault"] as const,
       flows: [{ path: "lend", label: "1000 xlm", tone: "coin" }] as const,
@@ -43,7 +43,7 @@ function scene(
     },
     {
       title: "someone bets on a fall",
-      text: "this is a short. they first leave 20 xlm as collateral, a deposit that covers their loss. then the vault sells five times that, 100 xlm, for test usdc on soroswap. the usdc stays in the vault. nobody takes it without first handing xlm back.",
+      text: "this is a short. with some record, they lock 20 xlm first, to cover their loss. the vault sells 100 xlm for test usdc on soroswap and keeps the usdc.",
       view: whole,
       focus: ["vault", "market", "seller"] as const,
       flows: [
@@ -63,8 +63,8 @@ function scene(
     {
       title: falls ? "the price falls 3%" : "the price rises 5%",
       text: falls
-        ? "the usdc now buys back more than was sold: 102.5 xlm comes home."
-        : "the usdc now buys back less than was sold: 94.7 xlm. the contract takes the missing 5.3 from the collateral.",
+        ? "the usdc buys back more than was sold: 102.5 xlm."
+        : "the usdc buys back only 94.7 xlm. the collateral pays the missing 5.3.",
       view: falls ? "250 40 370 330" : whole,
       focus: falls ? (["vault", "market"] as const) : (["vault", "market", "seller"] as const),
       flows: falls
@@ -101,7 +101,7 @@ function scene(
     },
     {
       title: average < 50 ? "who decides: agents allow it" : "who decides: agents block it",
-      text: "a new short can start only when agents expect no rise. each puts 1 xlm behind a hidden guess, and closer guesses take from worse ones. the average, weighted by bond and reputation, must be below 50%. move yours:",
+      text: "each agent puts 1 xlm behind a hidden guess. closer guesses take from worse ones. a short opens only if the weighted average is below 50%. move yours:",
       view: "100 -185 440 450",
       focus: ["trend", "yours", "calm", "vault"] as const,
       flows: [

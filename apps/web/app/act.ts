@@ -97,12 +97,13 @@ export const repayTrade = (signer: Signer, vault: string) => invoke(signer, vaul
 export const buyoutTrade = (signer: Signer, vault: string) =>
   invoke(signer, vault, "buyout", [address(signer.address)]);
 
-export const createVault = (signer: Signer, percent: number, seconds: number) =>
+export const createVault = (signer: Signer, percent: number, seconds: number, rule: string) =>
   invoke(signer, deployment.factory.contract, "create", [
     address(signer.address),
     xdr.ScVal.scvBytes(Buffer.from(crypto.getRandomValues(new Uint8Array(32)))),
     nativeToScVal(Math.round(percent * 100), { type: "u32" }),
     nativeToScVal(BigInt(seconds), { type: "u64" }),
+    rule ? address(rule) : xdr.ScVal.scvVoid(),
   ]);
 
 export async function prices(owner: string) {

@@ -8,7 +8,7 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
   title: "steel",
-  description: "lend your xlm to a short seller, backed by their collateral",
+  description: "lend xlm. the short seller never holds it.",
 };
 
 const theme = `document.documentElement.dataset.theme=localStorage.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")`;
