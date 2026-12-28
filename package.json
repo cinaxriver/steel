@@ -11,7 +11,8 @@
     "typecheck": "turbo run typecheck",
     "lint": "oxlint",
     "format": "oxfmt",
-    "agents": "bun agents/run.ts"
+    "agents": "bun apps/web/scripts/agent.ts --all",
+    "agent": "bun apps/web/scripts/agent.ts"
   },
   "devDependencies": {
     "oxfmt": "^0.84.0",
@@ -19,8 +20,9 @@
     "turbo": "^2.11.17",
     "typescript": "^7.1.2"
   },
-  "packageManager": "bun@1.4.3",
   "overrides": {
-    "axios": "1.22.0"
-  }
+    "axios": "1.22.0",
+    "semver": "7.8.6"
+  },
+  "packageManager": "bun@1.4.4"
 }

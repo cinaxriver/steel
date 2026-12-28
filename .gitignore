@@ -9,3 +9,4 @@ test_snapshots/
 .claude/
 next-env.d.ts
 *.tsbuildinfo
+.agent-*

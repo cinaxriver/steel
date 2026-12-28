@@ -8,7 +8,6 @@ use soroban_sdk::{
 const FULL: i128 = 10_000;
 const LEAST: u32 = 1_000;
 const MOST: u32 = 9_000;
-const FIRST_LOSS: i128 = 2_000;
 const SQUARE: i128 = FULL * FULL;
 const START: i128 = 10_000;
 const FLOOR: i128 = 1_000;
@@ -35,15 +34,9 @@ pub trait Oracle {
     fn price(env: Env, asset: Asset, timestamp: u64) -> Option<PriceData>;
 }
 
-#[contractclient(name = "VaultClient")]
-pub trait Vault {
-    fn cover(env: Env, round: u64, price: i128, limit: i128) -> i128;
-}
-
 #[contracttype]
 #[derive(Clone)]
 pub struct Config {
-    pub vault: Address,
     pub oracle: Address,
     pub token: Address,
     pub asset: Symbol,
@@ -61,7 +54,6 @@ pub struct Round {
     pub weight: i128,
     pub weighted: i128,
     pub up: Option<bool>,
-    pub cover: i128,
 }
 
 #[contracttype]
@@ -244,16 +236,6 @@ fn resolve(env: &Env, config: &Config, number: u64) -> Option<Round> {
     let asset = Asset::Other(config.asset.clone());
     if let (Some(first), Some(last)) = (oracle.price(&asset, &start), oracle.price(&asset, &end)) {
         round.up = Some(last.price > first.price);
-        let vault = VaultClient::new(env, &config.vault);
-        let limit = round.bonded * FIRST_LOSS / FULL;
-        round.cover = vault.cover(&number, &last.price, &limit).clamp(0, limit);
-        if round.cover > 0 {
-            token::Client::new(env, &config.token).transfer(
-                &env.current_contract_address(),
-                &config.vault,
-                &round.cover,
-            );
-        }
         save(env, &Key::Round(number), &round);
     }
     Some(round)
@@ -306,8 +288,7 @@ fn score(round: &Round, up: bool, stake: &Stake, player: &mut Agent) -> i128 {
     let change = edge * RATE / base;
     player.reputation = (player.reputation + change).clamp(FLOOR, CEILING);
     let forfeit = stake.bond * (round.bonded - round.revealed) / round.revealed;
-    let charge = (stake.bond * round.cover + round.revealed - 1) / round.revealed;
-    stake.bond * (base + edge) / base + forfeit - charge
+    stake.bond * (base + edge) / base + forfeit
 }
 
 #[cfg(test)]

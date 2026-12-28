@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @source "./";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
@@ -12,9 +13,33 @@
   --color-line: oklch(0.93 0.002 90);
   --color-up: oklch(0.68 0.15 150);
   --color-down: oklch(0.66 0.19 25);
+  --color-coin: oklch(0.75 0.15 75);
+  --color-usdc: oklch(0.62 0.14 250);
+}
+
+:root {
+  color-scheme: light;
+  scroll-behavior: smooth;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: oklch(0.17 0.003 90);
+  --color-fg: oklch(0.94 0.002 90);
+  --color-muted: oklch(0.68 0.004 90);
+  --color-line: oklch(0.27 0.004 90);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    scroll-behavior: auto;
+  }
 }
 
 body {
+  transition:
+    background 0.3s,
+    color 0.3s;
   background: var(--color-canvas);
   color: var(--color-fg);
 }

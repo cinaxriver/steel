@@ -5,15 +5,22 @@ use soroban_sdk::token::{StellarAssetClient, TokenClient};
 const SLOT: u64 = 300;
 const PRICE: i128 = UNIT / 10;
 const FUNDS: i128 = 100_000_000;
+const TERM: u64 = 3_600;
+const BACKING: i128 = 2_000_000;
 
 #[contract]
 struct Feed;
 
 #[contractimpl]
 impl Feed {
+    pub fn set(env: Env, price: i128) {
+        env.storage().instance().set(&0u32, &price);
+    }
+
     pub fn lastprice(env: Env, _asset: Asset) -> Option<PriceData> {
-        Some(PriceData {
-            price: PRICE,
+        let price = env.storage().instance().get(&0u32).unwrap_or(PRICE);
+        (price > 0).then(|| PriceData {
+            price,
             timestamp: env.ledger().timestamp(),
         })
     }
@@ -40,6 +47,11 @@ struct Pool;
 impl Pool {
     pub fn __constructor(env: Env, xlm: Address) {
         env.storage().instance().set(&0u32, &xlm);
+        env.storage().instance().set(&1u32, &PRICE);
+    }
+
+    pub fn set(env: Env, price: i128) {
+        env.storage().instance().set(&1u32, &price);
     }
 
     pub fn router_pair_for(env: Env, _token_a: Address, _token_b: Address) -> Address {
@@ -56,11 +68,12 @@ impl Pool {
     ) -> Vec<i128> {
         assert!(deadline > env.ledger().timestamp());
         let xlm: Address = env.storage().instance().get(&0u32).unwrap();
+        let price: i128 = env.storage().instance().get(&1u32).unwrap();
         let from = path.get_unchecked(0);
         let out = if from == xlm {
-            amount_in * PRICE / UNIT
+            amount_in * price / UNIT
         } else {
-            amount_in * UNIT / PRICE
+            amount_in * UNIT / price
         };
         assert!(out >= amount_out_min);
         let pool = env.current_contract_address();
@@ -74,8 +87,9 @@ struct Room {
     env: Env,
     vault: VaultClient<'static>,
     table: TableClient<'static>,
+    feed: FeedClient<'static>,
+    pool: PoolClient<'static>,
     xlm: Address,
-    usdc: Address,
 }
 
 impl Room {
@@ -89,25 +103,28 @@ impl Room {
         };
         let (xlm, usdc) = (coin(), coin());
         let pool = env.register(Pool, (xlm.clone(),));
-        StellarAssetClient::new(&env, &xlm).mint(&pool, &FUNDS);
-        StellarAssetClient::new(&env, &usdc).mint(&pool, &FUNDS);
+        StellarAssetClient::new(&env, &xlm).mint(&pool, &(FUNDS * 100));
+        StellarAssetClient::new(&env, &usdc).mint(&pool, &(FUNDS * 100));
         let table = env.register(Table, ());
+        let feed = env.register(Feed, ());
         let config = Config {
             steel: table.clone(),
-            oracle: env.register(Feed, ()),
-            router: pool,
+            oracle: feed.clone(),
+            router: pool.clone(),
             xlm: xlm.clone(),
-            usdc: usdc.clone(),
+            usdc,
             asset: Symbol::new(&env, "XLM"),
             slot: SLOT,
+            term: TERM,
             cap: 2_000,
         };
         let vault = env.register(Vault, (config,));
         Room {
             vault: VaultClient::new(&env, &vault),
             table: TableClient::new(&env, &table),
+            feed: FeedClient::new(&env, &feed),
+            pool: PoolClient::new(&env, &pool),
             xlm,
-            usdc,
             env,
         }
     }
@@ -118,95 +135,291 @@ impl Room {
         saver
     }
 
-    fn balance(&self, token: &Address, owner: &Address) -> i128 {
-        TokenClient::new(&self.env, token).balance(owner)
+    fn balance(&self, owner: &Address) -> i128 {
+        TokenClient::new(&self.env, &self.xlm).balance(owner)
     }
 
-    fn next(&self) {
+    fn wait(&self, seconds: u64) {
         let time = self.env.ledger().timestamp();
-        self.env.ledger().set_timestamp(time + SLOT);
+        self.env.ledger().set_timestamp(time + seconds);
+    }
+
+    fn price(&self, price: i128) {
+        self.feed.set(&price);
+        self.pool.set(&price);
+    }
+
+    fn opened(&self) -> (Address, Address) {
+        let (saver, backer) = (self.saver(), self.saver());
+        self.vault.deposit(&saver, &FUNDS);
+        self.table.set(&1_000);
+        self.vault.open(&backer, &BACKING);
+        (saver, backer)
     }
 }
 
 #[test]
-fn follows_signal_within_cap() {
+fn sells_five_times_the_backing_up_to_the_cap() {
     let room = Room::new();
-    let saver = room.saver();
+    let (saver, backer) = (room.saver(), room.saver());
     room.vault.deposit(&saver, &FUNDS);
     room.table.set(&1_000);
-    assert_eq!(room.vault.rebalance(), (-20_000_000, 2_000_000));
-    room.next();
-    assert_eq!(room.vault.rebalance(), (-20_000_000, 2_000_000));
-    room.next();
-    room.table.set(&9_000);
-    assert_eq!(room.vault.rebalance(), (15_000_000, -1_500_000));
+    assert_eq!(room.vault.open(&backer, &BACKING), 10_000_000);
+    room.vault.close();
+    room.wait((PAUSE + 1) * SLOT);
+    assert_eq!(room.vault.open(&backer, &(BACKING * 10)), 20_000_000);
 }
 
 #[test]
-fn reports_what_its_trade_lost() {
+fn backer_keeps_most_of_the_gain() {
     let room = Room::new();
-    room.vault.deposit(&room.saver(), &FUNDS);
-    room.table.set(&1_000);
-    room.vault.rebalance();
-    assert_eq!(
-        room.vault.cover(&8, &(PRICE * 5 / 4), &i128::MAX),
-        4_000_000
-    );
-    assert_eq!(room.vault.book().xlm, 84_000_000);
-    assert_eq!(room.vault.cover(&8, &(PRICE * 5 / 4), &i128::MAX), 0);
+    let (_, backer) = room.opened();
+    room.price(PRICE * 4 / 5);
+    assert_eq!(room.vault.close(), (12_500_000, 4_000_000));
+    assert_eq!(room.vault.book().xlm, FUNDS + 500_000);
+    assert_eq!(room.balance(&backer), FUNDS + 2_000_000);
 }
 
 #[test]
-fn cover_stops_at_limit_and_skips_gains() {
+fn backer_pays_the_loss() {
     let room = Room::new();
-    room.vault.deposit(&room.saver(), &FUNDS);
-    room.table.set(&1_000);
-    room.vault.rebalance();
-    room.next();
-    room.vault.rebalance();
-    assert_eq!(room.vault.cover(&8, &(PRICE * 5 / 4), &1_000), 1_000);
-    assert_eq!(room.vault.cover(&9, &(PRICE / 2), &i128::MAX), 0);
+    let (_, backer) = room.opened();
+    room.price(PRICE * 11 / 10);
+    let (back, owed) = room.vault.close();
+    assert_eq!(owed, BACKING - (10_000_000 - back));
+    assert_eq!(room.vault.book().xlm, FUNDS);
+    assert_eq!(room.balance(&backer), FUNDS - (10_000_000 - back));
 }
 
 #[test]
-fn withdraws_both_assets_by_share() {
+fn a_pool_worse_than_the_oracle_cannot_cost_the_vault() {
     let room = Room::new();
-    let saver = room.saver();
-    room.vault.deposit(&saver, &FUNDS);
-    room.table.set(&1_000);
-    room.vault.rebalance();
-    assert_eq!(
-        room.vault.withdraw(&saver, &(FUNDS / 2)),
-        (40_000_000, 1_000_000)
-    );
-    assert_eq!(room.balance(&room.xlm, &saver), 40_000_000);
-    assert_eq!(room.balance(&room.usdc, &saver), 1_000_000);
+    room.opened();
+    room.pool.set(&(PRICE * 3 / 2));
+    assert!(room.vault.try_close().is_err());
 }
 
 #[test]
-fn later_deposit_counts_usdc_value() {
+fn late_close_takes_the_whole_backing() {
     let room = Room::new();
-    let (first, second) = (room.saver(), room.saver());
-    room.vault.deposit(&first, &FUNDS);
-    room.table.set(&1_000);
-    room.vault.rebalance();
-    assert_eq!(room.vault.deposit(&second, &FUNDS), FUNDS);
+    let (_, backer) = room.opened();
+    room.price(PRICE * 2);
+    room.wait(2 * TERM);
+    assert_eq!(room.vault.close(), (5_000_000, 0));
+    assert_eq!(room.vault.book().xlm, FUNDS - 3_000_000);
+    assert_eq!(room.balance(&backer), FUNDS - BACKING);
 }
 
 #[test]
-#[should_panic(expected = "Error(Contract, #5)")]
-fn trades_once_per_round() {
+fn silent_oracle_still_allows_a_full_return() {
     let room = Room::new();
-    room.vault.deposit(&room.saver(), &FUNDS);
+    room.opened();
+    room.feed.set(&0);
+    room.vault.close();
+    assert_eq!(room.vault.book().xlm, FUNDS);
+}
+
+#[test]
+fn no_close_loses_xlm_while_the_collateral_covers_it() {
+    let room = Room::new();
+    let (saver, backer) = (room.saver(), room.saver());
+    room.vault.deposit(&saver, &(FUNDS / 2));
     room.table.set(&1_000);
-    room.vault.rebalance();
-    room.vault.rebalance();
+    let mut seed: i128 = 7;
+    let mut closed = 0;
+    for _ in 0..100 {
+        seed = (seed * 75 + 74) % 65_537;
+        room.price(PRICE);
+        let before = room.vault.book().xlm;
+        room.vault.open(&backer, &400_000);
+        let moved = 70 + seed % 81;
+        room.price(PRICE * moved / 100);
+        if room.vault.try_close().is_ok() {
+            closed += 1;
+            assert!(moved > 124 || room.vault.book().xlm >= before);
+        } else {
+            room.price(PRICE);
+            room.vault.close();
+            assert!(moved > 124 || room.vault.book().xlm >= before);
+        }
+        room.wait((PAUSE + 1) * SLOT);
+    }
+    assert!(closed > 50);
+}
+
+#[test]
+fn only_the_backer_closes_early() {
+    let room = Room::new();
+    let (_, backer) = room.opened();
+    room.vault.close();
+    assert_eq!(room.env.auths()[0].0, backer);
+    room.wait((PAUSE + 1) * SLOT);
+    room.vault.open(&backer, &BACKING);
+    room.wait(TERM);
+    room.vault.close();
+    assert!(room.env.auths().iter().all(|(owner, _)| *owner != backer));
+}
+
+#[test]
+fn savers_leave_during_a_short_by_giving_up_the_cushion() {
+    let room = Room::new();
+    let (saver, _) = room.opened();
+    assert!(room.vault.try_deposit(&saver, &1_000_000).is_err());
+    assert!(room.vault.try_withdraw(&saver, &FUNDS, &0).is_err());
+    room.feed.set(&0);
+    assert_eq!(room.vault.withdraw(&saver, &(FUNDS / 2), &0), 49_000_000);
+}
+
+#[test]
+fn a_leaver_can_refuse_a_worse_price() {
+    let room = Room::new();
+    let (saver, _) = room.opened();
+    let half = FUNDS / 2;
+    assert!(room.vault.try_withdraw(&saver, &half, &half).is_err());
+    assert_eq!(room.vault.withdraw(&saver, &half, &49_000_000), 49_000_000);
+}
+
+#[test]
+fn those_who_stay_are_not_hurt_by_those_who_left() {
+    let stayed = |leave: bool| {
+        let room = Room::new();
+        let (saver, stayer) = (room.saver(), room.saver());
+        room.vault.deposit(&saver, &(FUNDS * 4 / 5));
+        room.vault.deposit(&stayer, &(FUNDS / 5));
+        room.table.set(&1_000);
+        room.vault.open(&stayer, &BACKING);
+        if leave {
+            room.vault.withdraw(&saver, &(FUNDS * 4 / 5), &0);
+        }
+        room.price(PRICE * 3 / 2);
+        room.vault.close();
+        room.vault.withdraw(&stayer, &(FUNDS / 5), &0)
+    };
+    assert!(stayed(true) >= stayed(false));
+}
+
+#[test]
+fn a_short_beyond_its_collateral_closes_at_once() {
+    let room = Room::new();
+    let (_, backer) = room.opened();
+    room.price(PRICE * 3 / 2);
+    assert_eq!(room.vault.close().1, 0);
+    assert!(room.env.auths().iter().all(|(owner, _)| *owner != backer));
+    assert!(room.vault.position().is_none());
+}
+
+#[test]
+fn an_abandoned_short_can_be_bought_out_without_the_pool() {
+    let room = Room::new();
+    room.opened();
+    room.pool.set(&(PRICE * 3 / 2));
+    let buyer = room.saver();
+    assert!(room.vault.try_buyout(&buyer).is_err());
+    room.wait(3 * TERM);
+    assert_eq!(room.vault.buyout(&buyer), (9_700_000, 1_700_000));
+    assert_eq!(room.vault.book().xlm, FUNDS);
+}
+
+#[test]
+fn anyone_closes_a_short_that_lost_half_its_collateral() {
+    let room = Room::new();
+    let (_, backer) = room.opened();
+    room.price(PRICE * 109 / 100);
+    room.vault.close();
+    assert_eq!(room.env.auths()[0].0, backer);
+    room.wait((PAUSE + 1) * SLOT);
+    room.price(PRICE);
+    room.vault.open(&backer, &BACKING);
+    room.price(PRICE * 112 / 100);
+    let before = room.vault.book().xlm;
+    room.vault.close();
+    assert!(room.env.auths().iter().all(|(owner, _)| *owner != backer));
+    assert_eq!(room.vault.book().xlm, before + 10_000_000);
+}
+
+#[test]
+fn repaying_returns_every_xlm_without_the_pool() {
+    let room = Room::new();
+    let (_, backer) = room.opened();
+    room.pool.set(&(PRICE * 3 / 2));
+    assert!(room.vault.try_close().is_err());
+    assert_eq!(room.vault.repay(), 10_000_000);
+    assert_eq!(room.vault.book().xlm, FUNDS);
+    assert_eq!(room.balance(&backer), FUNDS - 10_000_000);
+    assert!(room.vault.position().is_none());
+}
+
+#[test]
+fn repaying_a_winning_short_still_pays_the_savers() {
+    let room = Room::new();
+    room.opened();
+    room.price(PRICE * 4 / 5);
+    assert_eq!(room.vault.repay(), 10_500_000);
+    assert_eq!(room.vault.book().xlm, FUNDS + 500_000);
 }
 
 #[test]
 #[should_panic(expected = "Error(Contract, #4)")]
-fn silent_table_means_no_trade() {
+fn a_rising_signal_keeps_the_vault_shut() {
     let room = Room::new();
-    room.vault.deposit(&room.saver(), &FUNDS);
-    room.vault.rebalance();
+    let saver = room.saver();
+    room.vault.deposit(&saver, &FUNDS);
+    room.table.set(&6_000);
+    room.vault.open(&saver, &BACKING);
+}
+
+#[test]
+fn no_reopen_until_the_pause_is_over() {
+    let room = Room::new();
+    let (saver, backer) = room.opened();
+    room.vault.close();
+    room.wait(PAUSE * SLOT);
+    assert!(room.vault.try_open(&backer, &BACKING).is_err());
+    room.vault.withdraw(&saver, &1_000_000, &0);
+    room.wait(SLOT);
+    room.vault.open(&backer, &BACKING);
+}
+
+#[test]
+fn a_tiny_trade_cannot_lock_the_vault() {
+    let room = Room::new();
+    let (saver, backer) = (room.saver(), room.saver());
+    room.vault.deposit(&saver, &FUNDS);
+    room.table.set(&1_000);
+    assert!(room.vault.try_open(&backer, &399_999).is_err());
+    assert_eq!(room.vault.open(&backer, &400_000), 2_000_000);
+}
+
+#[test]
+fn a_silent_oracle_after_the_term_does_not_lock_the_vault() {
+    let room = Room::new();
+    room.opened();
+    room.feed.set(&0);
+    room.wait(TERM);
+    room.vault.close();
+    assert!(!room.env.auths().is_empty());
+    assert_eq!(room.vault.book().xlm, FUNDS);
+}
+
+#[test]
+fn a_silent_oracle_after_two_terms_lets_anyone_close() {
+    let room = Room::new();
+    room.opened();
+    room.feed.set(&0);
+    room.wait(2 * TERM);
+    room.vault.close();
+    assert!(room.env.auths().is_empty());
+    assert_eq!(room.vault.book().xlm, FUNDS);
+}
+
+#[test]
+fn extra_backing_never_asks_the_pool_for_less_than_nothing() {
+    let room = Room::new();
+    let (saver, backer) = (room.saver(), room.saver());
+    room.vault.deposit(&saver, &FUNDS);
+    room.table.set(&1_000);
+    room.vault.open(&backer, &30_000_000);
+    room.feed.set(&0);
+    room.vault.close();
+    assert_eq!(room.vault.book().xlm, FUNDS);
 }

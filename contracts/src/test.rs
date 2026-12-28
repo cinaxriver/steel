@@ -21,26 +21,7 @@ impl Feed {
     }
 }
 
-#[contract]
-struct Chest;
-
-#[contractimpl]
-impl Chest {
-    pub fn set(env: Env, loss: i128) {
-        env.storage().instance().set(&0u32, &loss);
-    }
-
-    pub fn cover(env: Env, _round: u64, _price: i128, limit: i128) -> i128 {
-        env.storage()
-            .instance()
-            .get(&0u32)
-            .unwrap_or(0i128)
-            .min(limit)
-    }
-}
-
 struct Table {
-    chest: ChestClient<'static>,
     env: Env,
     steel: SteelClient<'static>,
     feed: FeedClient<'static>,
@@ -55,9 +36,7 @@ impl Table {
             .register_stellar_asset_contract_v2(Address::generate(&env))
             .address();
         let feed = env.register(Feed, ());
-        let chest = env.register(Chest, ());
         let config = Config {
-            vault: chest.clone(),
             oracle: feed.clone(),
             token: token.clone(),
             asset: Symbol::new(&env, "XLM"),
@@ -66,7 +45,6 @@ impl Table {
         };
         let steel = env.register(Steel, (config,));
         Table {
-            chest: ChestClient::new(&env, &chest),
             steel: SteelClient::new(&env, &steel),
             feed: FeedClient::new(&env, &feed),
             token,
@@ -137,38 +115,6 @@ fn better_forecast_takes_from_worse() {
     assert_eq!(table.balance(&bad), FUNDS - 300);
     assert_eq!(table.steel.agent(&good).unwrap().reputation, 10_600);
     assert_eq!(table.steel.agent(&bad).unwrap().reputation, 9_400);
-}
-
-#[test]
-fn bonds_pay_vault_loss_first() {
-    let table = Table::new();
-    let (good, bad) = (table.agent(), table.agent());
-    table.enter(&good, 10, 8_000);
-    table.enter(&bad, 10, 2_000);
-    table.show(&good, 10, 8_000);
-    table.show(&bad, 10, 2_000);
-    table.prices(10, 100, 110);
-    table.chest.set(&200);
-    table.at(13);
-    assert_eq!(table.steel.play(&good, &None, &None), 1_200);
-    assert_eq!(table.steel.play(&bad, &None, &None), 600);
-    assert_eq!(table.balance(&table.chest.address), 200);
-}
-
-#[test]
-fn bonds_never_pay_more_than_a_fifth() {
-    let table = Table::new();
-    let (good, bad) = (table.agent(), table.agent());
-    table.enter(&good, 10, 9_000);
-    table.enter(&bad, 10, 1_000);
-    table.show(&good, 10, 9_000);
-    table.show(&bad, 10, 1_000);
-    table.prices(10, 100, 90);
-    table.chest.set(&1_000_000);
-    table.at(13);
-    assert_eq!(table.steel.play(&good, &None, &None), 400);
-    assert_eq!(table.steel.play(&bad, &None, &None), 1_200);
-    assert_eq!(table.balance(&table.chest.address), 400);
 }
 
 #[test]

@@ -8,15 +8,18 @@ use soroban_sdk::{
 };
 
 const FULL: i128 = 10_000;
-const LOW: i128 = 2_500;
-const HIGH: i128 = 7_500;
 const TOLERANCE: i128 = 300;
+const HALF: u32 = 5_000;
+const LEVERAGE: i128 = 5;
+const SHARE: i128 = 8_000;
 const UNIT: i128 = 100_000_000_000_000;
 const DUST: i128 = 1_000_000;
+const SMALLEST: i128 = 10;
+const CEILING: i128 = 1_000_000_000;
+const PAUSE: u64 = 6;
 const STALE: u64 = 900;
 const PATIENCE: u64 = 60;
-const DAY: u32 = 17_280;
-const KEEP: u32 = 30 * DAY;
+const KEEP: u32 = 30 * 17_280;
 
 #[contracttype]
 pub enum Asset {
@@ -63,6 +66,7 @@ pub struct Config {
     pub usdc: Address,
     pub asset: Symbol,
     pub slot: u64,
+    pub term: u64,
     pub cap: u32,
 }
 
@@ -70,17 +74,26 @@ pub struct Config {
 #[derive(Clone, Default)]
 pub struct Book {
     pub xlm: i128,
-    pub usdc: i128,
     pub shares: i128,
-    pub traded: u64,
+    pub closed: u64,
+}
+
+#[contracttype]
+#[derive(Clone)]
+pub struct Position {
+    pub backer: Address,
+    pub backing: i128,
+    pub sold: i128,
+    pub bought: i128,
+    pub due: u64,
 }
 
 #[contracttype]
 enum Key {
     Config,
     Book,
+    Position,
     Shares(Address),
-    Trade(u64),
 }
 
 #[contracterror]
@@ -90,7 +103,8 @@ pub enum Error {
     BadAmount = 2,
     NoPrice = 3,
     NoSignal = 4,
-    AlreadyTraded = 5,
+    Busy = 5,
+    NoPosition = 6,
 }
 
 #[contract]
@@ -99,7 +113,7 @@ pub struct Vault;
 #[contractimpl]
 impl Vault {
     pub fn __constructor(env: Env, config: Config) {
-        if config.slot == 0 || i128::from(config.cap) > FULL {
+        if config.slot == 0 || config.term == 0 || i128::from(config.cap) > FULL {
             panic_with_error!(&env, Error::BadConfig);
         }
         env.storage().instance().set(&Key::Config, &config);
@@ -107,21 +121,18 @@ impl Vault {
 
     pub fn deposit(env: Env, from: Address, amount: i128) -> i128 {
         from.require_auth();
+        idle(&env);
         let config = Self::config(env.clone());
         let mut book = Self::book(env.clone());
         let minted = if book.shares == 0 {
             amount
         } else {
-            amount * book.shares / worth(&book, price(&env, &config))
+            amount * book.shares / book.xlm
         };
-        if minted <= 0 {
+        if amount <= 0 || minted <= 0 {
             panic_with_error!(&env, Error::BadAmount);
         }
-        token::Client::new(&env, &config.xlm).transfer(
-            &from,
-            env.current_contract_address(),
-            &amount,
-        );
+        receive(&env, &config.xlm, &from, amount);
         book.xlm += amount;
         book.shares += minted;
         hold(
@@ -129,11 +140,11 @@ impl Vault {
             &from,
             Self::shares(env.clone(), from.clone()) + minted,
         );
-        env.storage().instance().set(&Key::Book, &book);
+        keep(&env, &book);
         minted
     }
 
-    pub fn withdraw(env: Env, from: Address, shares: i128) -> (i128, i128) {
+    pub fn withdraw(env: Env, from: Address, shares: i128, least: i128) -> i128 {
         from.require_auth();
         let config = Self::config(env.clone());
         let mut book = Self::book(env.clone());
@@ -141,68 +152,140 @@ impl Vault {
         if shares <= 0 || shares > owned {
             panic_with_error!(&env, Error::BadAmount);
         }
-        let xlm = book.xlm * shares / book.shares;
-        let usdc = book.usdc * shares / book.shares;
+        let value = match Self::position(env.clone()) {
+            Some(position) => {
+                let cushion = position.backing.min(position.sold / LEVERAGE);
+                book.xlm + position.sold - cushion
+            }
+            None => book.xlm,
+        };
+        let xlm = value * shares / book.shares;
+        if xlm > book.xlm {
+            panic_with_error!(&env, Error::Busy);
+        }
+        if xlm < least {
+            panic_with_error!(&env, Error::BadAmount);
+        }
         book.xlm -= xlm;
-        book.usdc -= usdc;
         book.shares -= shares;
         hold(&env, &from, owned - shares);
-        env.storage().instance().set(&Key::Book, &book);
+        keep(&env, &book);
         send(&env, &config.xlm, &from, xlm);
-        send(&env, &config.usdc, &from, usdc);
-        (xlm, usdc)
+        xlm
     }
 
-    pub fn rebalance(env: Env) -> (i128, i128) {
-        env.storage().instance().extend_ttl(KEEP, KEEP);
+    pub fn open(env: Env, backer: Address, backing: i128) -> i128 {
+        backer.require_auth();
+        idle(&env);
         let config = Self::config(env.clone());
         let mut book = Self::book(env.clone());
-        let round = (env.ledger().timestamp() / config.slot).saturating_sub(2);
-        if book.traded >= round {
-            panic_with_error!(&env, Error::AlreadyTraded);
+        let time = env.ledger().timestamp();
+        let now = time / config.slot;
+        if now <= book.closed + PAUSE {
+            panic_with_error!(&env, Error::Busy);
         }
-        let Some(chance) = SignalClient::new(&env, &config.steel).signal(&round) else {
-            panic_with_error!(&env, Error::NoSignal);
+        match SignalClient::new(&env, &config.steel).signal(&now.saturating_sub(2)) {
+            Some(chance) if chance < HALF => {}
+            _ => panic_with_error!(&env, Error::NoSignal),
+        }
+        let limit = book.xlm * i128::from(config.cap) / FULL;
+        let sold = (backing * LEVERAGE).min(limit);
+        if backing <= 0 || sold < DUST.max((limit / SMALLEST).min(CEILING)) {
+            panic_with_error!(&env, Error::BadAmount);
+        }
+        let Some(price) = quote(&env, &config) else {
+            panic_with_error!(&env, Error::NoPrice);
         };
-        let price = price(&env, &config);
-        let total = worth(&book, price);
-        let target = total * i128::from(chance).clamp(LOW, HIGH) / FULL;
-        let cap = total * i128::from(config.cap) / FULL;
-        let gap = (target - book.xlm).clamp(-cap, cap);
-        let before = (book.xlm, book.usdc);
-        if gap <= -DUST {
-            let least = -gap * price / UNIT * (FULL - TOLERANCE) / FULL;
-            let got = swap(&env, &config, &config.xlm, &config.usdc, -gap, least);
-            book.xlm += gap;
-            book.usdc += got;
-        } else if gap >= DUST {
-            let paid = (gap * price / UNIT).min(book.usdc);
-            let least = paid * UNIT / price * (FULL - TOLERANCE) / FULL;
-            let got = swap(&env, &config, &config.usdc, &config.xlm, paid, least);
-            book.usdc -= paid;
-            book.xlm += got;
-        }
-        book.traded = round;
-        env.storage().instance().set(&Key::Book, &book);
-        let moved = (book.xlm - before.0, book.usdc - before.1);
-        let key = Key::Trade(round);
-        env.storage().temporary().set(&key, &moved);
-        env.storage().temporary().extend_ttl(&key, DAY, DAY);
-        moved
+        receive(&env, &config.xlm, &backer, backing);
+        let least = sold * price / UNIT * (FULL - TOLERANCE) / FULL;
+        let bought = swap(&env, &config, &config.xlm, &config.usdc, sold, least);
+        book.xlm -= sold;
+        let position = Position {
+            backer,
+            backing,
+            sold,
+            bought,
+            due: time + config.term,
+        };
+        env.storage().instance().set(&Key::Position, &position);
+        keep(&env, &book);
+        sold
     }
 
-    pub fn cover(env: Env, round: u64, price: i128, limit: i128) -> i128 {
-        Self::config(env.clone()).steel.require_auth();
-        let key = Key::Trade(round);
-        let Some((xlm, usdc)) = env.storage().temporary().get::<_, (i128, i128)>(&key) else {
-            return 0;
+    pub fn close(env: Env) -> (i128, i128) {
+        let config = Self::config(env.clone());
+        let book = Self::book(env.clone());
+        let Some(position) = Self::position(env.clone()) else {
+            panic_with_error!(&env, Error::NoPosition);
         };
-        env.storage().temporary().remove(&key);
-        let lost = -(xlm + usdc * UNIT / price);
-        let paid = lost.min(limit).max(0);
+        let time = env.ledger().timestamp();
+        let late = time >= position.due + config.term;
+        let price = quote(&env, &config);
+        let called = price.is_some_and(|price| {
+            position.bought * UNIT / price < position.sold - position.backing / 2
+        });
+        if (time < position.due && !called) || (price.is_none() && !late) {
+            position.backer.require_auth();
+        }
+        let fair = price.map(|price| position.bought * UNIT / price * (FULL - TOLERANCE) / FULL);
+        let floor = (position.sold - position.backing).max(0);
+        let broke = price.is_some_and(|price| position.bought * UNIT / price < floor);
+        let least = match fair {
+            Some(fair) if late || broke => fair,
+            Some(fair) => fair.max(floor),
+            None => floor,
+        };
+        let back = swap(
+            &env,
+            &config,
+            &config.usdc,
+            &config.xlm,
+            position.bought,
+            least,
+        );
+        (back, settle(&env, &config, book, position, back))
+    }
+
+    pub fn buyout(env: Env, from: Address) -> (i128, i128) {
+        from.require_auth();
+        let config = Self::config(env.clone());
+        let book = Self::book(env.clone());
+        let Some(position) = Self::position(env.clone()) else {
+            panic_with_error!(&env, Error::NoPosition);
+        };
+        if env.ledger().timestamp() < position.due + 2 * config.term {
+            panic_with_error!(&env, Error::Busy);
+        }
+        let Some(price) = quote(&env, &config) else {
+            panic_with_error!(&env, Error::NoPrice);
+        };
+        let back = position.bought * UNIT / price * (FULL - TOLERANCE) / FULL;
+        receive(&env, &config.xlm, &from, back);
+        send(&env, &config.usdc, &from, position.bought);
+        (back, settle(&env, &config, book, position, back))
+    }
+
+    pub fn repay(env: Env) -> i128 {
+        let config = Self::config(env.clone());
         let mut book = Self::book(env.clone());
+        let Some(position) = Self::position(env.clone()) else {
+            panic_with_error!(&env, Error::NoPosition);
+        };
+        position.backer.require_auth();
+        let time = env.ledger().timestamp();
+        let gain = match quote(&env, &config) {
+            Some(price) => (position.bought * UNIT / price - position.sold).max(0),
+            None if time >= position.due + config.term => 0,
+            None => panic_with_error!(&env, Error::NoPrice),
+        };
+        let paid = position.sold + gain * (FULL - SHARE) / FULL;
+        receive(&env, &config.xlm, &position.backer, paid);
         book.xlm += paid;
-        env.storage().instance().set(&Key::Book, &book);
+        book.closed = time / config.slot;
+        env.storage().instance().remove(&Key::Position);
+        keep(&env, &book);
+        send(&env, &config.usdc, &position.backer, position.bought);
+        send(&env, &config.xlm, &position.backer, position.backing);
         paid
     }
 
@@ -217,9 +300,39 @@ impl Vault {
         env.storage().instance().get(&Key::Book).unwrap_or_default()
     }
 
+    pub fn position(env: Env) -> Option<Position> {
+        env.storage().instance().get(&Key::Position)
+    }
+
     pub fn config(env: Env) -> Config {
         env.storage().instance().get(&Key::Config).unwrap()
     }
+}
+
+fn settle(env: &Env, config: &Config, mut book: Book, position: Position, back: i128) -> i128 {
+    let gain = (back - position.sold).max(0) * SHARE / FULL;
+    let owed = if back >= position.sold {
+        position.backing + gain
+    } else {
+        (position.backing - (position.sold - back)).max(0)
+    };
+    book.xlm += back + position.backing - owed;
+    book.closed = env.ledger().timestamp() / config.slot;
+    env.storage().instance().remove(&Key::Position);
+    keep(env, &book);
+    send(env, &config.xlm, &position.backer, owed);
+    owed
+}
+
+fn idle(env: &Env) {
+    if env.storage().instance().has(&Key::Position) {
+        panic_with_error!(env, Error::Busy);
+    }
+}
+
+fn keep(env: &Env, book: &Book) {
+    env.storage().instance().set(&Key::Book, book);
+    env.storage().instance().extend_ttl(KEEP, KEEP);
 }
 
 fn hold(env: &Env, owner: &Address, shares: i128) {
@@ -228,18 +341,16 @@ fn hold(env: &Env, owner: &Address, shares: i128) {
     env.storage().persistent().extend_ttl(&key, KEEP, KEEP);
 }
 
-fn price(env: &Env, config: &Config) -> i128 {
+fn quote(env: &Env, config: &Config) -> Option<i128> {
     let asset = Asset::Other(config.asset.clone());
-    match OracleClient::new(env, &config.oracle).lastprice(&asset) {
-        Some(data) if data.price > 0 && env.ledger().timestamp() <= data.timestamp + STALE => {
-            data.price
-        }
-        _ => panic_with_error!(env, Error::NoPrice),
-    }
+    OracleClient::new(env, &config.oracle)
+        .lastprice(&asset)
+        .filter(|data| data.price > 0 && env.ledger().timestamp() <= data.timestamp + STALE)
+        .map(|data| data.price)
 }
 
-fn worth(book: &Book, price: i128) -> i128 {
-    book.xlm + book.usdc * UNIT / price
+fn receive(env: &Env, token: &Address, from: &Address, amount: i128) {
+    token::Client::new(env, token).transfer(from, env.current_contract_address(), &amount);
 }
 
 fn send(env: &Env, token: &Address, to: &Address, amount: i128) {

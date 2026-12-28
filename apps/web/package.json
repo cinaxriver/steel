@@ -4,12 +4,15 @@
   "scripts": {
     "dev": "next dev -H 127.0.0.1",
     "build": "next build",
+    "start": "next start -H 127.0.0.1",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@remixicon/react": "^4.9.0",
     "@repo/ui": "workspace:*",
+    "@stellar/freighter-api": "6.0.2",
     "@stellar/stellar-sdk": "^17.5.0",
+    "motion": "15.0.3",
     "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

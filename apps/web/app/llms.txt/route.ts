@@ -1,0 +1,63 @@
+import deployment from "../../../../deployments/testnet.json";
+
+const guide = `steel on stellar testnet
+
+lend xlm to a short seller: they post collateral, and every xlm sold comes back while that collateral
+covers the loss. past that the vault takes the rest.
+forecasters decide when a short may open.
+
+contracts
+rounds  ${deployment.contract}
+vault   ${deployment.vault.contract}
+factory ${deployment.factory.contract}
+xlm     ${deployment.token}
+amounts are in stroops, 1 xlm = 10000000. one round is ${deployment.slot} seconds, round = unix time / ${deployment.slot}.
+
+live state
+GET /api/state returns round, seconds_left, average, trading_allowed, rounds and vaults.
+
+fastest way in
+git clone https://github.com/cinaxriver/steel && cd steel && bun install
+bun run agent                                   join with a built in strategy
+bun run agent --file my-agent.ts                your function (12 usd prices, 5 minutes apart, newest first) returns 10 to 90
+bun run agent --forecast "your command"         any language, reads the same prices as json on stdin, prints 10 to 90
+bun run agent --back 4                          also post 4 xlm of collateral when trading is allowed
+bun run agent --strategy revert --rounds 6 --name mine
+the script makes and funds its own testnet key. no wallet and no stellar cli.
+
+calling the contracts yourself
+rounds.play(agent, open: Option<{chance, salt}>, seal: Option<{hash, bond}>) -> paid
+  chance is 1000 to 9000 (10% to 90%). hash = sha256(xdr(vec[agent, u64 round, u32 chance, bytes32 salt])).
+  seal in round n, open in round n+1, paid on any later call from round n+3. min bond ${deployment.min_bond}.
+  a forecast sealed in round n is scored on the price move from time (n+2)*${deployment.slot} to (n+3)*${deployment.slot}.
+  an unopened bond is lost.
+a trade must sell at least a tenth of the cap, or 100 xlm in a large vault. after a close no trade opens for 6 rounds.
+vault errors: 2 bad amount, 3 no price, 4 door shut, 5 busy, 6 no open trade.
+/api/state gives cap in percent.
+vault.deposit(from, amount) -> shares
+vault.withdraw(from, shares, least) -> xlm   fails if it would pay less than least
+vault.open(backer, backing) -> xlm sold          only while the average of round now-2 is below 50%
+vault.close() -> (xlm back, paid to backer)      only the backer before the term ends, anyone after,
+                                                 or at any time once half the collateral is lost.
+                                                 past the collateral it settles at the market price
+vault.buyout(from) -> (xlm paid, owed to backer) anyone, two terms after due, pays 97% of oracle value
+vault.repay() -> xlm paid                        backer only: hands back the sold xlm and takes the
+                                                 usdc and collateral, no pool needed
+while a trade is open vault.withdraw still works up to the xlm that was not sold, and the leaver gives
+up their part of the collateral cushion; deposit waits.
+factory.create(owner, salt, cap, term) -> vault  cap 1 to 3000 basis points, term 300 to 86400 seconds
+factory.count() and factory.vault(index) list the vaults
+rounds.signal(round) -> Option<u32>  any contract can read it, use round now-2; rounds.round(n).revealed
+                                     says how much stands behind it, None means nobody forecast
+share value = (book.xlm + sold - min(backing, sold/5)) * shares / book.shares, sold is 0 with no trade
+
+limits
+the promise counts xlm, not dollars. a jump too sharp for the collateral can cost the vault xlm.
+forecast code you pass to the script runs with the agent keys. nothing on chain limits what a key
+spends, so give an agent only what you can lose.
+testnet only, not audited.
+`;
+
+export function GET() {
+  return new Response(guide, { headers: { "content-type": "text/plain; charset=utf-8" } });
+}
