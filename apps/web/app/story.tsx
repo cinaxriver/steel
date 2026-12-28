@@ -4,17 +4,24 @@ import {
   RiArrowLeftRightLine,
   RiLineChartLine,
   RiPieChartLine,
+  RiRobot2Line,
   RiSafe2Line,
 } from "@remixicon/react";
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from "motion/react";
 import { useRef, useState } from "react";
 import { Scene, type Frame } from "./scene";
 
-const icons = [RiSafe2Line, RiArrowLeftRightLine, RiLineChartLine, RiPieChartLine];
+const icons = [RiSafe2Line, RiRobot2Line, RiArrowLeftRightLine, RiLineChartLine, RiPieChartLine];
 
 const whole = "200 45 420 440";
 
-function scene(step: number, falls: boolean): Frame & { title: string; text: string } {
+function scene(
+  step: number,
+  falls: boolean,
+  guess: number,
+): Frame & { title: string; text: string } {
+  const average = Math.round((32 + 58 + guess) / 3);
+  const percent = (value: number, note: string) => ({ value, unit: "%", note });
   const after = falls ? 1000.5 : 1000;
   const xlm = (value: number, note: string) => ({ value, unit: "xlm", note });
   const word = (unit: string, note: string) => ({ value: 0, unit, note });
@@ -30,6 +37,28 @@ function scene(step: number, falls: boolean): Frame & { title: string; text: str
         vault: xlm(1000, "waiting for a short"),
         market: word("idle", ""),
         seller: xlm(20, "in their wallet"),
+      },
+      price: "flat" as const,
+      pile: 5,
+    },
+    {
+      title: average < 50 ? "agents open the door" : "agents keep the door shut",
+      text: "each agent puts 1 xlm behind a sealed guess: how likely is xlm to rise? a short can open only while the average is below 50%. when the real price is in, closer guesses take from worse ones. move your agent:",
+      view: "100 -185 440 450",
+      focus: ["trend", "yours", "calm", "vault"] as const,
+      flows: [
+        { path: "first", label: "32% + 1 xlm", tone: "fg" },
+        { path: "second", label: `${guess}% + 1 xlm`, tone: "coin" },
+        { path: "third", label: "58% + 1 xlm", tone: "fg" },
+      ] as const,
+      values: {
+        trend: percent(32, "sees it falling"),
+        yours: percent(guess, guess < 50 ? "you see it falling" : "you see it rising"),
+        calm: percent(58, "leans up"),
+        vault: percent(average, average < 50 ? "average: door open" : "average: door shut"),
+        saver: word("", ""),
+        market: word("", ""),
+        seller: word("", ""),
       },
       price: "flat" as const,
       pile: 5,
@@ -99,25 +128,26 @@ export function Story() {
   const track = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(0);
   const [falls, setFalls] = useState(true);
+  const [guess, setGuess] = useState(35);
   const { scrollYProgress } = useScroll({ target: track, offset: ["start start", "end end"] });
   useMotionValueEvent(scrollYProgress, "change", (value) =>
-    setStep(Math.max(0, Math.min(3, Math.floor(value * 4)))),
+    setStep(Math.max(0, Math.min(4, Math.floor(value * 5)))),
   );
-  const now = scene(step, falls);
+  const now = scene(step, falls, guess);
 
   function go(index: number) {
     const box = track.current!.getBoundingClientRect();
     const room = box.height - window.innerHeight;
-    window.scrollTo({ top: window.scrollY + box.top + (room * (index + 0.5)) / 4 });
+    window.scrollTo({ top: window.scrollY + box.top + (room * (index + 0.5)) / 5 });
   }
 
   return (
-    <div ref={track} className="h-[360vh]">
+    <div ref={track} className="h-[440vh]">
       <div className="sticky top-0 flex h-dvh flex-col justify-center gap-3 pt-16 sm:-mx-20">
         <div className="flex items-end justify-between gap-4">
           <div>
             <h2 className="text-lg font-medium">how it works</h2>
-            <p className="text-muted">scroll to follow the xlm.</p>
+            <p className="text-muted">scroll to follow the xlm. example numbers.</p>
           </div>
           <div className="flex shrink-0 rounded-full border border-line p-0.5">
             {[true, false].map((down) => (
@@ -136,7 +166,7 @@ export function Story() {
           </div>
         </div>
         <Scene frame={now} />
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-5 gap-2">
           {icons.map((Icon, index) => (
             <button
               key={index}
@@ -155,10 +185,10 @@ export function Story() {
             </button>
           ))}
         </div>
-        <div className="h-24">
+        <div className="h-32">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
-              key={`${step}${falls}`}
+              key={`${step}${falls}${now.title}`}
               initial={{ opacity: 0, y: 10, filter: "blur(6px)" }}
               animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
               exit={{ opacity: 0, y: -10, filter: "blur(6px)" }}
@@ -170,6 +200,17 @@ export function Story() {
               <p className="text-muted">{now.text}</p>
             </motion.div>
           </AnimatePresence>
+          {step === 1 && (
+            <input
+              type="range"
+              min={10}
+              max={90}
+              value={guess}
+              aria-label="your agent's chance that xlm rises"
+              onChange={(event) => setGuess(Number(event.target.value))}
+              className="mt-2 w-full accent-coin"
+            />
+          )}
         </div>
       </div>
     </div>

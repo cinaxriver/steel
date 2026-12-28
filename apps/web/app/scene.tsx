@@ -3,19 +3,21 @@
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { useEffect, type ReactNode } from "react";
 
-export type Actor = "saver" | "vault" | "market" | "seller";
+export type Actor = "saver" | "vault" | "market" | "seller" | "trend" | "yours" | "calm";
+
+const agents: Actor[] = ["trend", "yours", "calm"];
 
 export type Flow = {
   path: keyof typeof paths;
   label: string;
-  tone: "coin" | "usdc" | "down";
+  tone: "coin" | "usdc" | "down" | "fg";
 };
 
 export type Frame = {
   view: string;
   focus: Actor[];
   flows: Flow[];
-  values: Record<Actor, { value: number; unit: string; note: string }>;
+  values: Partial<Record<Actor, { value: number; unit: string; note: string }>>;
   price: "flat" | "falls" | "rises";
   pile: number;
 };
@@ -27,12 +29,16 @@ const paths = {
   buy: [520, 195, 445, 270, 372, 200],
   cover: [378, 345, 460, 275, 384, 190],
   pay: [384, 190, 460, 275, 378, 345],
+  first: [180, -2, 200, 60, 272, 98],
+  second: [320, -2, 320, 40, 320, 88],
+  third: [460, -2, 440, 60, 368, 98],
 };
 
 const tones = {
   coin: "var(--color-coin)",
   usdc: "var(--color-usdc)",
   down: "var(--color-down)",
+  fg: "var(--color-muted)",
 };
 
 const centers: Record<Actor, [number, number]> = {
@@ -40,6 +46,9 @@ const centers: Record<Actor, [number, number]> = {
   vault: [320, 145],
   market: [550, 140],
   seller: [320, 350],
+  trend: [180, -110],
+  yours: [320, -110],
+  calm: [460, -110],
 };
 
 const names: Record<Actor, string> = {
@@ -47,6 +56,9 @@ const names: Record<Actor, string> = {
   vault: "vault",
   market: "soroswap",
   seller: "short seller",
+  trend: "agent: trend",
+  yours: "your agent",
+  calm: "agent: calm",
 };
 
 function at([x1, y1, cx, cy, x2, y2]: number[], t: number) {
@@ -138,7 +150,9 @@ function Coins({ flow, delay }: { flow: Flow; delay: number }) {
 
 function Count({ value, unit }: { value: number; unit: string }) {
   const current = useMotionValue(value);
-  const text = useTransform(current, (now) => `${Math.round(now * 10) / 10} ${unit}`);
+  const text = useTransform(current, (now) =>
+    unit === "%" ? `${Math.round(now)}%` : `${Math.round(now * 10) / 10} ${unit}`,
+  );
   useEffect(() => {
     const controls = animate(current, value, { duration: 0.9 });
     return () => controls.stop();
@@ -149,10 +163,11 @@ function Count({ value, unit }: { value: number; unit: string }) {
 function Figure({ actor, frame, children }: { actor: Actor; frame: Frame; children: ReactNode }) {
   const [x, y] = centers[actor];
   const on = frame.focus.includes(actor);
-  const { value, unit, note } = frame.values[actor];
+  const { value, unit, note } = frame.values[actor] ?? { value: 0, unit: "", note: "" };
+  const rest = agents.includes(actor) ? 0 : 0.22;
 
   return (
-    <motion.g animate={{ opacity: on ? 1 : 0.22 }} transition={{ duration: 0.5 }}>
+    <motion.g animate={{ opacity: on ? 1 : rest }} transition={{ duration: 0.5 }}>
       <g transform={`translate(${x} ${y})`}>
         <motion.circle
           r={58}
@@ -257,6 +272,28 @@ export function Scene({ frame }: { frame: Frame }) {
           transition={{ duration: 0.8 }}
         />
       </Figure>
+
+      {agents.map((actor, index) => (
+        <Figure key={actor} actor={actor} frame={frame}>
+          <Line d="M -28 -18 Q 0 -24 28 -18 Q 32 4 28 24 Q 0 30 -28 24 Q -32 4 -28 -18 Z" />
+          <Line d="M 0 -22 L 0 -36" delay={0.3} />
+          <motion.circle
+            cy={-40}
+            r={4}
+            fill="var(--color-coin)"
+            animate={{ scale: [1, 1.5, 1] }}
+            transition={{ duration: 1.4, delay: index * 0.3, repeat: Infinity }}
+          />
+          <motion.g
+            animate={{ scaleY: [1, 1, 0.1, 1] }}
+            transition={{ duration: 3, delay: index * 0.7, repeat: Infinity }}
+          >
+            <circle cx={-11} cy={-2} r={4} fill="currentColor" />
+            <circle cx={11} cy={-2} r={4} fill="currentColor" />
+          </motion.g>
+          <Line d="M -10 12 Q 0 18 10 12" delay={0.6} width={1.8} />
+        </Figure>
+      ))}
 
       {frame.flows.map((flow, index) => (
         <Coins key={`${flow.path}-${flow.label}`} flow={flow} delay={0.5 + index * 0.6} />
