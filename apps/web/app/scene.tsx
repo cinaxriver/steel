@@ -52,13 +52,13 @@ const centers: Record<Actor, [number, number]> = {
 };
 
 const names: Record<Actor, string> = {
-  saver: "you",
-  vault: "vault",
-  market: "soroswap",
-  seller: "short seller",
-  trend: "agent: trend",
-  yours: "your agent",
-  calm: "agent: calm",
+  saver: "Lender",
+  vault: "Vault",
+  market: "Soroswap",
+  seller: "Trader / Bot",
+  trend: "Agent: trend",
+  yours: "Your agent",
+  calm: "Agent: calm",
 };
 
 function at([x1, y1, cx, cy, x2, y2]: number[], t: number) {
@@ -215,12 +215,12 @@ export function Scene({ frame }: { frame: Frame }) {
 
   return (
     <motion.svg
-      className="h-[min(40dvh,32rem)] w-full sm:h-[min(52dvh,32rem)]"
+      className="h-72 w-full sm:h-96"
       initial={{ viewBox: frame.view }}
       animate={{ viewBox: frame.view }}
       transition={{ duration: still ? 0 : 1, ease: [0.65, 0, 0.35, 1] }}
       role="img"
-      aria-label="how xlm moves between you, the vault, soroswap and the short seller"
+      aria-label="How XLM moves between the lender, the vault, Soroswap and the trader"
     >
       <Figure actor="saver" frame={frame}>
         <Line d="M-2 -34a15 15 0 1 1-.1 0" />

@@ -2,8 +2,9 @@ import deployment from "../../../../deployments/testnet.json";
 
 const guide = `steel on stellar testnet
 
-lend xlm to a trading bot that never holds it. it posts collateral, and every xlm sold comes back while
-that collateral covers the loss. past that the vault takes the rest.
+let trading bots act through your vault without ever holding your xlm. a bot posts collateral, and every
+xlm sold comes back while that collateral covers the loss. past that the vault takes the rest.
+a bot can only have the vault sell on soroswap, buy back, or repay the xlm itself. it cannot withdraw vault funds.
 a short needs no forecast. forecasts build the record that raises a limit.
 
 contracts

@@ -154,12 +154,26 @@ export async function holding(owner: string, vault: Vault) {
   return { shares, xlm: vault.shares > 0n ? (total * shares) / vault.shares : 0n };
 }
 
-export function blockers(vault: Vault) {
+export const ceiling = (vault: Vault) =>
+  (vault.xlm * BigInt(Math.round(vault.cap * 100))) / 10_000n;
+
+export function smallest(vault: Vault) {
+  const tenth = ceiling(vault) / 10n;
+  const least = tenth < 1_000_000_000n ? tenth : 1_000_000_000n;
+  return least > 1_000_000n ? least : 1_000_000n;
+}
+
+export const restingMinutes = (vault: Vault, now = Date.now() / 1000) =>
+  Math.max(0, Math.ceil((vault.resting - now) / 60));
+
+export function blockers(vault: Vault, now?: number) {
   const reasons: string[] = [];
-  const minutes = Math.ceil((vault.resting - Date.now() / 1000) / 60);
-  if (vault.trade) reasons.push("a short is already open, one at a time.");
-  else if (minutes > 0) reasons.push(`the last short just closed, wait about ${minutes} more min.`);
-  if (vault.xlm === 0n && !vault.trade) reasons.push("the vault is empty, lend to it first.");
+  const minutes = restingMinutes(vault, now);
+  if (vault.trade) reasons.push("A short is already open. A vault holds one at a time.");
+  else if (minutes > 0) {
+    reasons.push(`The vault is resting after a short. About ${minutes} more min.`);
+  }
+  if (vault.xlm === 0n && !vault.trade) reasons.push("The vault is empty. Lend to it first.");
   return reasons;
 }
 

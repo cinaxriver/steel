@@ -8,19 +8,6 @@ export function Motion({ children }: { children: ReactNode }) {
   return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
 }
 
-export function Reveal({ children, delay = 0 }: { children: ReactNode; delay?: number }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "0px 0px -40px 0px" }}
-      transition={{ duration: 0.5, delay, ease: [0.2, 0.7, 0.2, 1] }}
-    >
-      {children}
-    </motion.div>
-  );
-}
-
 export function Progress() {
   const { scrollYProgress } = useScroll();
   return (
@@ -41,7 +28,7 @@ export function Theme() {
   }
   return (
     <button
-      aria-label="switch between light and dark"
+      aria-label="Switch between light and dark"
       onClick={flip}
       className="flex size-9 cursor-pointer items-center justify-center rounded-full border border-line text-muted hover:text-fg"
     >

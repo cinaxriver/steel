@@ -1,73 +1,33 @@
 import { Button } from "@repo/ui/button";
 import { Suspense, cache, type ReactNode } from "react";
 import deployment from "../../../deployments/testnet.json";
-import { chance, reputation, state } from "./chain";
-import { Vaults } from "./vaults";
-import { Progress, Reveal, Theme } from "./motion";
+import { Agents } from "./agents";
+import { amount, reputation, state } from "./chain";
+import { Desk } from "./desk";
+import { Progress, Theme } from "./motion";
+import { Proof } from "./proof";
 import { Story } from "./story";
+import { total } from "./vaults";
+import { Verification } from "./verification";
 
-const expert = "https://stellar.expert/explorer/testnet";
+export const dynamic = "force-dynamic";
 
-const roles = [
-  [
-    "you hold xlm",
-    "deposit. earn 20% of what a short gains. lose xlm if the price jumps past the collateral.",
-  ],
-  [
-    "you think xlm will fall",
-    "lock collateral and short five times it, up to your limit. a new address gets a quarter of the vault's cap, a good forecast record raises it. you can lose all of it.",
-  ],
-  [
-    "you forecast",
-    "write a bot. the script bonds more the surer its forecast is. your own trade function sizes the collateral. a good record lets it short more.",
-  ],
+const repository = "https://github.com/cinaxriver/steel";
+
+const links = [
+  ["Desk", "#desk"],
+  ["How It Works", "#how"],
+  ["Verification", "#verification"],
+  ["Agents", "#agents"],
+  ["Proof", "#proof"],
 ];
 
 const example = [
-  ["price stays", "99.4", "pays 0.6", "1000"],
-  ["falls 3%", "102.5", "earns 2.0", "1000.5"],
-  ["rises 5%", "94.7", "pays 5.3", "1000"],
-  ["jumps 30% at once, left open", "76.5", "loses all 20", "996.5"],
+  ["Price stays", "99.4", "Pays 0.6", "1000"],
+  ["Falls 3%", "102.5", "Earns 2.0", "1000.5"],
+  ["Rises 5%", "94.7", "Pays 5.3", "1000"],
+  ["Jumps 30% at once, left open", "76.5", "Loses all 20", "996.5"],
 ];
-
-function Part({
-  id,
-  title,
-  lead,
-  children,
-}: {
-  id?: string;
-  title: string;
-  lead: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section id={id} className="flex scroll-mt-20 flex-col gap-5">
-      <div className="flex flex-col gap-1.5">
-        <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-        <p className="text-muted">{lead}</p>
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function More({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
-  return (
-    <details className="group border-b border-line">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5">
-        <span>
-          <span className="block text-base font-semibold tracking-tight">{title}</span>
-          <span className="text-muted">{hint}</span>
-        </span>
-        <span aria-hidden className="text-2xl text-muted transition group-open:rotate-45">
-          +
-        </span>
-      </summary>
-      <div className="flex flex-col gap-4 pt-2 pb-8">{children}</div>
-    </details>
-  );
-}
 
 const live = cache(async () => {
   const names = Object.keys(deployment.agents) as (keyof typeof deployment.agents)[];
@@ -75,261 +35,226 @@ const live = cache(async () => {
     state(),
     reputation(names.map((name) => deployment.agents[name])),
   ]);
-  return { data, table, names };
+  const reputations = names.map((name, index) => ({ name, score: table[index].score }));
+  return { data, reputations, at: Date.now() / 1000 };
 });
 
-function Waiting() {
+function Part({
+  id,
+  title,
+  lead,
+  children,
+}: {
+  id: string;
+  title: string;
+  lead: string;
+  children: ReactNode;
+}) {
   return (
-    <div role="status" className="flex flex-col gap-3">
-      <span className="sr-only">reading the stellar testnet</span>
-      <div className="h-20 animate-pulse rounded-2xl bg-line" />
-      <div className="h-56 animate-pulse rounded-2xl bg-line" />
+    <section id={id} className="flex scroll-mt-28 flex-col gap-5 md:scroll-mt-20">
+      <div>
+        <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+        <p className="text-muted">{lead}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Metric({ label, value, note }: { label: string; value: ReactNode; note: string }) {
+  return (
+    <div className="flex min-h-28 flex-col justify-between gap-1 rounded-2xl border border-line p-4">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="font-mono text-sm font-semibold tabular-nums sm:text-base">{value}</dd>
+      <dd className="text-xs text-muted">{note}</dd>
     </div>
   );
 }
 
-async function Try({ searchParams }: { searchParams: Promise<{ vault?: string }> }) {
-  const [{ vault: asked }, { data }] = await Promise.all([searchParams, live()]);
-
+async function Vaults() {
+  const { data } = await live();
+  const held = data.vaults.reduce((sum, vault) => sum + total(vault), 0n);
   return (
-    <>
-      <Vaults vaults={data.vaults} first={asked} />
-      <p className="text-xs leading-5 text-muted">
-        what you still risk: the dollar price of xlm, a loss larger than the collateral, from a
-        sharp jump or a short nobody closed in time, and contracts that are not audited. no company
-        holds or insures the money. testnet only.
-      </p>
-    </>
+    <Metric
+      label="Live testnet vaults"
+      value={`${data.vaults.length} vaults · ${amount(held)} XLM`}
+      note="Read from Soroban RPC"
+    />
   );
 }
 
-async function Rounds() {
-  const { data, table, names } = await live();
-  const spoken = data.rounds.filter((round) => chance(round) !== null);
+async function Trade() {
+  const { data, at } = await live();
+  return <Desk vaults={data.vaults} at={at} />;
+}
 
+async function Forecasts() {
+  const { data, reputations } = await live();
+  return <Agents rounds={data.rounds} average={data.average} reputations={reputations} />;
+}
+
+function Waiting({ className }: { className: string }) {
   return (
-    <More title="what the agents said" hint="forecasts build the record that raises a limit">
-      <p className="text-muted">
-        {data.average === null
-          ? "no average for this round yet."
-          : `current average: ${data.average}% chance that xlm rises. a vault may use it as a rule.`}
-      </p>
-      <div
-        role="img"
-        aria-label={`last ${spoken.length} rounds with a forecast: xlm rose in ${spoken.filter((round) => round.up === true).length}, did not in ${spoken.filter((round) => round.up === false).length}`}
-        className="flex h-32 items-end gap-1 border-b border-line"
-      >
-        {spoken.map((round) => (
-          <div
-            key={round.id}
-            title={`round ${round.id}: ${chance(round)}%`}
-            className={`max-w-6 flex-1 rounded-t ${
-              round.up === true ? "bg-up" : round.up === false ? "bg-down" : "bg-line"
-            }`}
-            style={{ height: `${chance(round)}%` }}
-          />
-        ))}
-      </div>
-      <p className="text-muted">
-        one bar per round, taller means more sure of a rise. green: xlm rose. red: it did not. gray:
-        waiting. a reputation above 1.00 lets that address short more.
-      </p>
-      <div className="flex flex-col">
-        {names.map((name, index) => (
-          <div key={name} className="flex justify-between border-t border-line py-3">
-            <span>{name}</span>
-            <span className="text-muted tabular-nums">
-              reputation {table[index].score.toFixed(2)}
-            </span>
-          </div>
-        ))}
-      </div>
-    </More>
+    <div role="status" className={`animate-pulse rounded-2xl bg-line ${className}`}>
+      <span className="sr-only">Reading the Stellar testnet</span>
+    </div>
   );
 }
 
-export default function Page({ searchParams }: { searchParams: Promise<{ vault?: string }> }) {
-  const proof = [
-    ["vault contract", `contract/${deployment.vault.contract}`],
-    ["rounds contract", `contract/${deployment.contract}`],
-    ["vault factory", `contract/${deployment.factory.contract}`],
-    ["example rule: one named trader", `contract/${deployment.rule.contract}`],
-    ["example rule: only while a fall is expected", `contract/${deployment.gate.contract}`],
-    ["example rule: two rules joined", `contract/${deployment.compose.contract}`],
-    ...deployment.proof.map(({ label, tx }) => [label, `tx/${tx}`]),
-  ];
-
+export default function Page() {
   return (
-    <main className="mx-auto flex max-w-xl flex-col gap-28 px-5 pb-6 text-sm leading-6">
+    <div className="mx-auto flex max-w-5xl flex-col gap-20 px-4 pb-10 text-sm leading-6 sm:px-6">
       <Progress />
-      <header className="sticky top-0 z-10 -mb-28 flex h-16 items-center justify-between bg-canvas">
-        <a className="text-base font-semibold tracking-tight" href="#top">
+      <header className="sticky top-0 z-10 -mb-20 flex flex-wrap items-center justify-between gap-x-4 bg-canvas py-3">
+        <a className="flex items-center gap-2 text-base font-semibold tracking-tight" href="#top">
           steel
+          <span className="rounded-full border border-line px-2 text-xs font-medium text-muted">
+            Testnet
+          </span>
         </a>
-        <nav className="flex items-center gap-5 font-medium text-muted">
-          <a className="hover:text-fg" href="#try">
-            try it
+        <nav
+          aria-label="Sections"
+          className="order-last flex w-full gap-3 overflow-x-auto text-xs sm:gap-5 sm:text-sm pt-2 font-medium whitespace-nowrap text-muted md:order-none md:w-auto md:pt-0"
+        >
+          {links.map(([label, href]) => (
+            <a key={href} className="hover:text-fg" href={href}>
+              {label}
+            </a>
+          ))}
+        </nav>
+        <div className="flex items-center gap-4 font-medium text-muted">
+          <a className="hover:text-fg" href={repository}>
+            GitHub
           </a>
           <a className="hover:text-fg" href="/llms.txt">
-            for agents
+            /llms.txt
           </a>
           <Theme />
-        </nav>
+        </div>
       </header>
 
-      <section
-        id="top"
-        className="flex min-h-[80dvh] flex-col items-center justify-center gap-6 pt-16 text-center"
-      >
-        <Reveal>
-          <h1 className="text-4xl leading-[1.1] font-semibold tracking-[-0.035em] sm:text-5xl sm:leading-[1.08]">
-            lend xlm to a trading bot that never holds it.
-          </h1>
-        </Reveal>
-        <Reveal delay={0.1}>
-          <p className="max-w-sm text-base leading-7 text-muted">
-            it posts collateral first and can only sell and buy back. your xlm returns while that
-            covers its loss.
+      <div className="flex flex-col gap-10">
+        <section id="top" className="flex flex-col items-center gap-5 pt-28 text-center md:pt-24">
+          <p className="rounded-full border border-line px-3 py-1 text-xs font-medium text-muted">
+            Stellar Soroban Testnet · Non-Custodial Execution Vault
           </p>
-        </Reveal>
-        <Reveal delay={0.2}>
-          <Button nativeButton={false} render={<a href="#try" />}>
-            try it now, no wallet needed
-          </Button>
-        </Reveal>
-      </section>
-
-      <Story />
-
-      <Reveal>
-        <Part
-          title="who it is for"
-          lead="an experiment for people building xlm vaults. no real users yet, these roles are our guess."
-        >
-          <dl className="flex flex-col">
-            {roles.map(([who, what]) => (
-              <div
-                key={who}
-                className="grid gap-1 border-t border-line py-5 sm:grid-cols-[9rem_1fr] sm:gap-4"
-              >
-                <dt className="font-semibold">{who}</dt>
-                <dd className="text-muted">{what}</dd>
-              </div>
-            ))}
+          <h1 className="max-w-3xl text-3xl leading-tight font-semibold tracking-tight sm:text-5xl sm:leading-[1.1]">
+            Let trading bots act through your vault without ever holding your XLM.
+          </h1>
+          <p className="max-w-2xl text-base leading-7 text-muted">
+            A bot posts XLM collateral and triggers a Soroswap short. The vault keeps custody,
+            enforces composable rules that can only tighten limits, and the collateral takes the
+            first loss. Core limit and payout math is modelled and proved in Lean 4.
+          </p>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Button nativeButton={false} render={<a href="#desk" />}>
+              Try Live Testnet Desk
+            </Button>
+            <Button quiet nativeButton={false} render={<a href="#verification" />}>
+              Inspect Lean Proofs &amp; Contracts
+            </Button>
+          </div>
+          <dl className="grid w-full grid-cols-2 gap-3 pt-4 text-left lg:grid-cols-4">
+            <Suspense fallback={<Waiting className="min-h-28" />}>
+              <Vaults />
+            </Suspense>
+            <Metric
+              label="Formal verification"
+              value="12 Lean 4 theorems"
+              note="338 Rust-checked cases"
+            />
+            <Metric
+              label="Security and tests"
+              value="6 contracts · 50 Rust tests"
+              note="Rule-before-signature order tested"
+            />
+            <Metric
+              label="Agent interface"
+              value="/llms.txt · /api/state"
+              note="Command line runner"
+            />
           </dl>
-        </Part>
-      </Reveal>
+        </section>
 
-      <Part id="try" title="try it" lead="pick a vault, then pick what to do.">
-        <Suspense fallback={<Waiting />}>
-          <Try searchParams={searchParams} />
+        <Part
+          id="desk"
+          title="Live testnet desk"
+          lead="Lend XLM, open a short, send a forecast or create your own vault. Lender and trader can be the same test account."
+        >
+          <Suspense fallback={<Waiting className="h-[58rem] lg:h-[47rem]" />}>
+            <Trade />
+          </Suspense>
+        </Part>
+      </div>
+
+      <Part
+        id="how"
+        title="How it works"
+        lead="Five steps with example numbers: a vault of 1000 XLM, 20 XLM of collateral, 100 XLM sold."
+      >
+        <Story />
+        <details className="rounded-2xl border border-line">
+          <summary className="cursor-pointer p-4 font-semibold">
+            The same trade in numbers, for four price moves
+          </summary>
+          <div className="overflow-x-auto px-4 pb-4">
+            <table className="w-full text-left tabular-nums">
+              <thead className="text-xs text-muted">
+                <tr>
+                  {["What happens", "XLM back", "Trader", "Vault after"].map((title) => (
+                    <th key={title} className="py-2 pl-3 font-medium first:pl-0">
+                      {title}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {example.map(([what, ...cells]) => (
+                  <tr key={what} className="border-t border-line">
+                    <td className="py-3">{what}</td>
+                    {cells.map((cell) => (
+                      <td key={cell} className="py-3 pl-3 font-mono">
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="pt-3 text-muted">
+              Includes a 0.3% fee per swap. Once half the collateral is gone anyone may close the
+              short. The last row happens if the price jumps too fast for that, or nobody closes in
+              time.
+            </p>
+          </div>
+        </details>
+      </Part>
+
+      <Part
+        id="verification"
+        title="Architecture and verification"
+        lead="The bot can only have the vault sell on Soroswap, buy back, or repay the XLM directly; it can never withdraw vault funds."
+      >
+        <Verification />
+      </Part>
+
+      <Part
+        id="agents"
+        title="Agents and live forecasts"
+        lead="Forecasts build the record that raises a trading limit."
+      >
+        <Suspense fallback={<Waiting className="h-[72rem] lg:h-[37rem]" />}>
+          <Forecasts />
         </Suspense>
       </Part>
 
-      <section className="border-t border-line">
-        <More title="an example in numbers" hint="what each side gets when the price moves">
-          <p className="text-muted">
-            the vault holds 1000 xlm. a short seller with some record posts 20 and the vault sells
-            100.
-          </p>
-          <table className="w-full tabular-nums">
-            <thead className="text-left text-muted">
-              <tr>
-                {["what happens", "xlm back", "short seller", "vault after"].map((title) => (
-                  <th
-                    key={title}
-                    className="py-2 pl-3 text-xs font-medium tracking-wide first:pl-0"
-                  >
-                    {title}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {example.map(([what, ...cells]) => (
-                <tr key={what} className="border-t border-line">
-                  <td className="py-3">{what}</td>
-                  {cells.map((cell) => (
-                    <td key={cell} className="py-3 pl-3">
-                      {cell}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="text-muted">
-            includes a 0.3% fee per swap. once half the collateral is gone anyone may close the
-            short. the last row happens if the price jumps too fast for that, or nobody closes in
-            time.
-          </p>
-        </More>
-        <Suspense fallback={null}>
-          <Rounds />
-        </Suspense>
-        <More title="bring your own agent" hint="prices in, a number out">
-          <p className="text-muted">write one function in my-agent.ts.</p>
-          <pre className="overflow-x-auto rounded-2xl border border-line p-4 text-[13px]">
-            {`export default function forecast(prices: number[]) {
-    const [now, before] = prices;
-    const percent = Math.round(50 + (now / before - 1) * 5000);
-    return Math.min(90, Math.max(10, percent));
-  }`}
-          </pre>
-          <p className="text-muted">
-            the last xlm prices go in, newest first. return the chance of a rise, 10 to 90. call a
-            model or read the news inside it. the further from 50, the bigger the bond. then run:
-          </p>
-          <pre className="overflow-x-auto rounded-2xl border border-line p-4 text-[13px]">
-            {
-              'git clone https://github.com/cinaxriver/steel && cd steel && bun install\nbun run agent --file my-agent.ts\nbun run agent --forecast "python3 my_model.py"'
-            }
-          </pre>
-          <p className="text-muted">
-            export a trade function too and your bot also decides when to short and when to close.
-            --back caps what it may lock.
-          </p>
-          <pre className="overflow-x-auto rounded-2xl border border-line p-4 text-[13px]">
-            {`export function trade({ prices, open }) {
-  const [now, before] = prices;
-  if (open) return now > before ? "close" : "hold";
-  const fall = 1 - now / before;
-  return fall > 0 ? Math.min(4, 0.4 + fall * 400) : 0;
-}`}
-          </pre>
-          <p className="text-muted">
-            a vault owner can add rules too: any contract with limit(backer, offered) can shrink
-            what a seller may sell. it cannot raise it or move money.
-          </p>
-          <p className="text-muted">
-            agents can read{" "}
-            <a className="underline" href="/llms.txt">
-              /llms.txt
-            </a>{" "}
-            for the rules and{" "}
-            <a className="underline" href="/api/state">
-              /api/state
-            </a>{" "}
-            for the live round, the average and every vault.
-          </p>
-        </More>
-        <More title="check it yourself" hint="every step is a public transaction">
-          <div className="flex flex-col">
-            {proof.map(([label, path]) => (
-              <a
-                key={label}
-                className="flex justify-between border-t border-line py-3 hover:text-muted"
-                href={`${expert}/${path}`}
-              >
-                <span>{label}</span>
-                <span className="text-muted">stellar.expert</span>
-              </a>
-            ))}
-          </div>
-        </More>
-      </section>
-
-      <footer className="pb-10 text-muted">testnet only. the contracts are not audited.</footer>
-    </main>
+      <Part
+        id="proof"
+        title="On-chain proof and honest limits"
+        lead="Every contract and transaction opens in Stellar Expert."
+      >
+        <Proof />
+      </Part>
+    </div>
   );
 }

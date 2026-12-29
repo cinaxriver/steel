@@ -41,7 +41,7 @@ export function keySigner(secret: string): Signer {
 
 export async function fund(owner: string) {
   const reply = await fetch(`https://friendbot.stellar.org?addr=${owner}`);
-  if (!reply.ok) throw new Error("the testnet faucet refused, try again in a minute");
+  if (!reply.ok) throw new Error("The testnet faucet refused. Try again in a minute.");
 }
 
 async function draft(owner: string, contract: string, method: string, args: xdr.ScVal[]) {
@@ -70,14 +70,14 @@ async function invoke(
   );
   const signed = await signer.sign(ready.toXDR());
   const sent = await server.sendTransaction(TransactionBuilder.fromXDR(signed, Networks.TESTNET));
-  if (sent.status !== "PENDING") throw new Error("the network did not accept the transaction");
+  if (sent.status !== "PENDING") throw new Error("The network did not accept the transaction.");
   sending?.();
   const done = await server.pollTransaction(sent.hash, {
     attempts: 60,
     sleepStrategy: () => 500,
   });
-  if (done.status === "FAILED") throw new Error(`transaction ${sent.hash} did not succeed`);
-  if (done.status !== "SUCCESS") throw new Error(`transaction ${sent.hash} is not confirmed yet`);
+  if (done.status === "FAILED") throw new Error(`Transaction ${sent.hash} did not succeed`);
+  if (done.status !== "SUCCESS") throw new Error(`Transaction ${sent.hash} is not confirmed yet`);
   return { hash: sent.hash, value: done.returnValue ? scValToNative(done.returnValue) : null };
 }
 
@@ -147,7 +147,7 @@ export async function forecast(
   const now = Math.floor(time / length);
   const held = memory.get();
   if (held?.round === now) {
-    throw new Error("you already sent a forecast in this round");
+    throw new Error("You already sent a forecast in this round.");
   }
   const open =
     held?.round === now - 1

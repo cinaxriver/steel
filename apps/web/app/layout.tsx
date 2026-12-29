@@ -7,8 +7,9 @@ import { Motion } from "./motion";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
-  title: "steel",
-  description: "a vault a trading bot can use but never withdraw from. stellar testnet.",
+  title: "steel · a vault trading bots can use but never withdraw from",
+  description:
+    "Non-custodial execution vault on Stellar Soroban testnet. A bot posts XLM collateral and shorts through the vault; composable rules can only tighten its limit.",
 };
 
 const theme = `document.documentElement.dataset.theme=localStorage.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")`;
