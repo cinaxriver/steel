@@ -10,8 +10,10 @@ a bot posts xlm collateral and tells the vault to short xlm. the vault sells on 
 and buys the xlm back later. the bot's collateral takes the first loss. past that, the vault loses xlm.
 
 - **the bot never gets the vault's xlm.** it can only open, close or repay.
-- **rules only shrink.** a vault can carry a rule contract, or several joined. a rule can lower a limit,
-  never raise it, and it never blocks a withdrawal.
+- **rules only shrink.** a vault can carry a rule contract, or up to 8 joined. a rule can lower a limit,
+  never raise it, and a rule that fails counts as zero. withdraw, close, repay and buyout never ask it.
+- **rule before signature.** `open()` asks the rule before it asks the trader to sign, so a rule cannot
+  slip its own calls into that signature.
 - **the math is proved.** 12 lean 4 theorems cover limits and payouts, and a rust test checks the
   contracts against 338 cases written by lean.
 
@@ -20,7 +22,7 @@ account may be enough. steel adds shared money: many lenders, one vault, first l
 
 ## How to run
 
-you need [bun](https://bun.sh) 1.4+ and node 20.9+. no wallet and no environment variables.
+you need git, [bun](https://bun.sh) 1.4+ and node 20.9+. no wallet and no environment variables.
 
 ```
 git clone https://github.com/cinaxriver/steel
@@ -59,7 +61,7 @@ to write a rule, copy `contracts/rule`, change `limit`, deploy it and paste its 
 
 ## test it
 
-this needs rust, stellar cli and lean.
+50 contract tests, 6 script tests and the lean proofs. this needs rust, stellar cli and lean.
 
 ```
 bun run test
@@ -78,18 +80,22 @@ bun run test
 | gate     | [`CAZUQVXW…FO6RWV`](https://stellar.expert/explorer/testnet/contract/CAZUQVXWX6LY3SOXDB72XKY6MEEZQRXDGWIZXY4AIJKNO7W3YSFO6RWV) |
 | compose  | [`CAJR5F5B…EVVUT2`](https://stellar.expert/explorer/testnet/contract/CAJR5F5BEBEB5AI2QOTPGLZR4O36WQAX7S477AI7DY5KL5453SEVVUT2) |
 
-one full short: [opened](https://stellar.expert/explorer/testnet/tx/7b5565dda11a4908e95c2d24e4cdf8c1e05827f8a1743ca8dacffda79bdb6004),
-[lender withdrew meanwhile](https://stellar.expert/explorer/testnet/tx/05c984fb71949eb21012b5f355437fbfa2f383f6f48b3294bdbe9a09d13410eb),
-[closed](https://stellar.expert/explorer/testnet/tx/405269e1ada57eca0237f33645e523497c955332e7e178d6e189dd863cbbcc37).
-all 16 transactions and the wasm hashes are in [deployments/testnet.json](deployments/testnet.json). our
-own test accounts sent them.
+all 16 transactions below were sent by our own test accounts. they show the calls work, not that other
+people used them.
+
+- **forecasts:** [sealed](https://stellar.expert/explorer/testnet/tx/ab5505e1f01e7431319fdcb0aee987682310b21ff154786a327b140f126c0b4c), [opened and next one sealed](https://stellar.expert/explorer/testnet/tx/f8d831fac21175496b90c7a62e06157a0ae618901fb13214e0cf367c255d0f5d), [a second agent seals](https://stellar.expert/explorer/testnet/tx/93ee00fa2a1b08b28409d438bbac380fbffa303ebd88ba82de71ecc2801c0644), [it opens](https://stellar.expert/explorer/testnet/tx/60d8c6f50b48a2f6c5f17b5e92293a372969eccf7b82b27f8a1352a9266a2171), [it is paid](https://stellar.expert/explorer/testnet/tx/e5b38de0c457d06a75ac2f4cba889bc78949f0af5308061721816d428ebfaa8d).
+- **vault with a named trader rule:** [created](https://stellar.expert/explorer/testnet/tx/1db452280a5176c7f681bee268981a9f9131d5d39d1a656ab51364fa18f62d08), [100 xlm deposited](https://stellar.expert/explorer/testnet/tx/9cd3f14d9d290ff231db8c664f84b9eef3efcb3a48c53da8a072fb50c0aada24), [short opened](https://stellar.expert/explorer/testnet/tx/7b5565dda11a4908e95c2d24e4cdf8c1e05827f8a1743ca8dacffda79bdb6004), [79.2 xlm withdrawn meanwhile](https://stellar.expert/explorer/testnet/tx/05c984fb71949eb21012b5f355437fbfa2f383f6f48b3294bdbe9a09d13410eb), [closed on soroswap](https://stellar.expert/explorer/testnet/tx/405269e1ada57eca0237f33645e523497c955332e7e178d6e189dd863cbbcc37), [second short opened](https://stellar.expert/explorer/testnet/tx/a0a5daaae2b581cd6bac0f119d7898f3fad2914b3bd12e1ea64f76b1fdef8379), [repaid without the pool](https://stellar.expert/explorer/testnet/tx/f846361fb3f2e2fcbe1bf17758e11543693684bce14f3efc9c9561c86cbf1b96).
+- **vault with two joined rules:** [created](https://stellar.expert/explorer/testnet/tx/5d92fd45758fef70f0424f9b73b3f40f56e549b5b82e60af420d3d0127ca44c4), [100 xlm deposited](https://stellar.expert/explorer/testnet/tx/ad189732668548e5f9741ea0b6847fe058ef037459d14d585341ec410d5d2409), [short opened](https://stellar.expert/explorer/testnet/tx/3cb8dd4c1013172ae976bb05918aa8abe5fa8fb3834e01ea2826f9cc4fa75c29), [closed on soroswap](https://stellar.expert/explorer/testnet/tx/ff29bace4d83b1147de7dc70e87470ce4692aad251ff2061d1d24ac6dc4809e9).
+
+wasm hashes are in [deployments/testnet.json](deployments/testnet.json).
 
 ## self-audit and known security findings
 
 we found these in our own code and they are not fixed. none of the attacks was run.
 
 - **a close can be blocked.** `close()` and `buyout()` push xlm to the short seller, who may be able to
-  make that payment fail and lock the sold xlm. fix: let the seller pull it.
+  make that payment fail with a huge open offer to buy xlm (buying liabilities). the sold xlm then stays
+  locked. fix: let the seller pull it.
 - **early leavers can take too much.** after a big price rise, a lender who withdraws during a short
   gets more than a fair share, and the others pay for it.
 - **swaps can be pushed.** callers cannot set a minimum output, so a swap can land up to 3% from the
@@ -97,13 +103,17 @@ we found these in our own code and they are not fixed. none of the attacks was r
 - **a silent oracle weakens the close.** long after a short is due, `close()` can accept the sold xlm
   minus the collateral.
 - **reputation can be farmed** with many addresses, and one agent alone can open the forecast gate.
-- **forecast bonds can get stuck** if nobody reveals in a round and it is resolved late.
+- **forecast bonds can get stuck** if nobody reveals in a round and it is resolved late. the agent
+  script also keeps its reveal secret only in memory, so a stopped agent can lose its bond.
+- **the one short slot is cheap to take.** in a vault with no rule, anyone can hold it for about 0.4 xlm
+  of collateral per 100 xlm in the vault, plus fees.
 
 ## limits
 
 - no users yet and no evidence of demand. a lender earns only when a short wins.
 - a price jump of about 24% before anyone closes costs the vault xlm, and nobody is paid to close.
 - short only, one per vault at a time, then a 30 minute rest.
+- losses and gains are counted in xlm, not in dollars.
 - lean proves a model of the math, not the rust, the swaps or the oracle.
 - usdc is soroswap's test token. the test pool does not follow the market price.
 - the built-in bots use fixed rules, no language model.
