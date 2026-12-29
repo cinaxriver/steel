@@ -139,7 +139,7 @@ async function settle(round: number) {
   return round >= last && !held && waiting.every(({ open }) => open === 0);
 }
 
-const first = slot();
+const first = Math.floor((Date.now() / 1000 + 30) / deployment.slot);
 const last = first + Number(values.rounds);
 
 for (let round = first; ; round++) {
