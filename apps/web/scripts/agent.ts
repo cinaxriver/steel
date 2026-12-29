@@ -18,6 +18,7 @@ import {
   type Sealed,
 } from "../app/act";
 import { address, reputation, slot, state, type Vault } from "../app/chain";
+import { bondFor, collateralFor } from "./size";
 
 const { values } = parseArgs({
   options: {
@@ -26,6 +27,7 @@ const { values } = parseArgs({
     forecast: { type: "string" },
     file: { type: "string" },
     back: { type: "string" },
+    bond: { type: "string", default: "5" },
     vault: { type: "string", default: deployment.vault.contract },
     rounds: { type: "string", default: "3" },
     all: { type: "boolean" },
@@ -70,16 +72,18 @@ const own = file.default;
 const rule = file.trade;
 
 async function guess(strategy: string, owner: string) {
-  let percent: number;
-  if (own) percent = Number(await own(await prices(owner)));
+  let answer: unknown;
+  if (own) answer = await own(await prices(owner));
   else if (values.forecast) {
     const input = JSON.stringify(await prices(owner));
-    percent = Number(
-      execSync(values.forecast, { input, encoding: "utf8", timeout: 60_000 }).trim(),
-    );
-  } else percent = strategies[strategy](await momentum(owner));
-  if (percent >= 10 && percent <= 90) return percent;
-  throw new Error(`a forecast must be a number from 10 to 90, got ${percent}`);
+    answer = execSync(values.forecast, { input, encoding: "utf8", timeout: 60_000 }).trim();
+  } else answer = strategies[strategy](await momentum(owner));
+  const [percent, wanted] = String(answer).split(/[ ,]+/).map(Number);
+  if (!(percent >= 10 && percent <= 90)) {
+    throw new Error(`a forecast must be a number from 10 to 90, got ${percent}`);
+  }
+  const bond = bondFor(percent, wanted, Number(values.bond), BigInt(deployment.min_bond));
+  return { percent, bond };
 }
 
 async function attempt(label: string, task: () => Promise<{ hash: string; value: unknown }>) {
@@ -121,8 +125,8 @@ async function settle(round: number) {
     await attempt(`round ${round} close`, () => closeTrade(closer, vault.address));
   } else if (backer && !trade && blocked.length === 0) {
     const limit = await peek(backer.address, vault.address, "limit", [address(backer.address)]);
-    const wanted = rule ? Math.min(Number(choice) || 0, Number(stake)) : Number(stake);
-    const collateral = Math.min(wanted, Math.ceil(Number(limit) / 5) / 1e7);
+    const wanted = rule ? Number(choice) || 0 : Number(stake);
+    const collateral = collateralFor(wanted, Number(stake), BigInt(limit));
     if (collateral > 0) {
       await attempt(`round ${round} open`, () =>
         openTrade(backer, vault.address, BigInt(Math.round(collateral * 1e7))),
@@ -143,14 +147,14 @@ for (let round = first; ; round++) {
   await new Promise((done) => setTimeout(done, Math.max(0, start - Date.now())));
   for (const { name, strategy, signer, memory } of players) {
     await attempt(`round ${round} ${name}`, async () => {
-      const percent =
+      const next =
         round < last
           ? await guess(strategy, signer.address).catch((error) => {
               console.log(String(error).split("\n")[0]);
               return null;
             })
           : null;
-      return forecast(signer, percent, memory);
+      return forecast(signer, next?.percent ?? null, memory, true, next?.bond);
     });
   }
   const done = await settle(round).catch((error) => {

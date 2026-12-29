@@ -35,6 +35,8 @@ const shown = 50;
 export const symbol = (value: string) => xdr.ScVal.scvSymbol(value);
 export const address = (value: string) => new Address(value).toScVal();
 export const amount = (value: bigint) => (Number(value) / 1e7).toFixed(2);
+export const encode = (data: unknown) =>
+  JSON.stringify(data, (_, value) => (typeof value === "bigint" ? value.toString() : value));
 export const chance = (round: Round) =>
   round.weight > 0n ? Number(round.weighted / round.weight) / 100 : null;
 export const slot = () => Math.floor(Date.now() / 1000 / deployment.slot);
@@ -152,17 +154,12 @@ export async function holding(owner: string, vault: Vault) {
   return { shares, xlm: vault.shares > 0n ? (total * shares) / vault.shares : 0n };
 }
 
-export function blockers(vault: Vault, average: number | null) {
+export function blockers(vault: Vault) {
   const reasons: string[] = [];
   const minutes = Math.ceil((vault.resting - Date.now() / 1000) / 60);
   if (vault.trade) reasons.push("a short is already open, one at a time.");
   else if (minutes > 0) reasons.push(`the last short just closed, wait about ${minutes} more min.`);
   if (vault.xlm === 0n && !vault.trade) reasons.push("the vault is empty, lend to it first.");
-  if (average === null) {
-    reasons.push("no forecast counts for this round. one sent now counts in about 10 minutes.");
-  } else if (average >= 50) {
-    reasons.push(`agents say ${average}% for a rise, it must be below 50%.`);
-  }
   return reasons;
 }
 
@@ -175,8 +172,7 @@ export async function state() {
     round: now,
     seconds_left: deployment.slot - (Math.floor(Date.now() / 1000) % deployment.slot),
     average,
-    trading_allowed: average !== null && average < 50,
     rounds: list,
-    vaults: table.map((vault) => ({ ...vault, blocked: blockers(vault, average) })),
+    vaults: table.map((vault) => ({ ...vault, blocked: blockers(vault) })),
   };
 }
