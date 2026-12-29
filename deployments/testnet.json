@@ -24,7 +24,8 @@
   "rule": {
     "contract": "CBNXNJ4QQJLYCTPLVB3QWUREBNCAX7L2AGDNKNEPTT3BGJ5TJ6FO2ZTN",
     "deploy_tx": "906de63527b90659e5e06f009a5a025e584afd0508519be4816ba32e2b429261",
-    "wasm": "c8f02e88aa81aea86bfd493ff0632c4386f829d4ae3c66f93ad79ced37d702a0"
+    "wasm": "c8f02e88aa81aea86bfd493ff0632c4386f829d4ae3c66f93ad79ced37d702a0",
+    "vault": "CD7SBMOHD3UGZ55Z54E6G7ZT5EAAY4YWIJJADON57GTZWOQOX7WB37KB"
   },
   "gate": {
     "contract": "CAZUQVXWX6LY3SOXDB72XKY6MEEZQRXDGWIZXY4AIJKNO7W3YSFO6RWV",
@@ -34,12 +35,79 @@
   "compose": {
     "contract": "CAJR5F5BEBEB5AI2QOTPGLZR4O36WQAX7S477AI7DY5KL5453SEVVUT2",
     "deploy_tx": "88147862223e1f5a74043ed2f222d5047be0d54b6c70168da922679de925f6f8",
-    "wasm": "961e4b9e80962a41a563123a7b682531eada62a08f5c96c6b5df4ff5e08e5f15"
+    "wasm": "961e4b9e80962a41a563123a7b682531eada62a08f5c96c6b5df4ff5e08e5f15",
+    "vault": "CAHTYMTP43WM5VHNEUSEXTN2JEIMAM7OKZMIEYRKZJR3HHGCTICM7LWW"
   },
   "agents": {
     "trend": "GBAWKC6IS4HODFPUTG6PW7ESP7GIIUHAIKVPAR6O6DKU4FQJMQIHBEQF",
     "revert": "GAET7K2S52SHX2VIPWUPHNB7NO5QSSAR4UZ5LBUDDDYXKV3SO7LVCNEE",
     "calm": "GAWLGPLBRL2MI2QWURVXLSX3YVNUVGFG42N3LUKBPQ4RCYULVHPRPL75"
   },
-  "proof": []
+  "proof": [
+    {
+      "label": "a forecast sealed",
+      "tx": "ab5505e1f01e7431319fdcb0aee987682310b21ff154786a327b140f126c0b4c"
+    },
+    {
+      "label": "that forecast opened, the next one sealed",
+      "tx": "f8d831fac21175496b90c7a62e06157a0ae618901fb13214e0cf367c255d0f5d"
+    },
+    {
+      "label": "a second forecaster seals",
+      "tx": "93ee00fa2a1b08b28409d438bbac380fbffa303ebd88ba82de71ecc2801c0644"
+    },
+    {
+      "label": "it opens its forecast",
+      "tx": "60d8c6f50b48a2f6c5f17b5e92293a372969eccf7b82b27f8a1352a9266a2171"
+    },
+    {
+      "label": "it is paid 1.2233 xlm, its reputation becomes 1.0446",
+      "tx": "e5b38de0c457d06a75ac2f4cba889bc78949f0af5308061721816d428ebfaa8d"
+    },
+    {
+      "label": "named trader rule: vault created",
+      "tx": "1db452280a5176c7f681bee268981a9f9131d5d39d1a656ab51364fa18f62d08"
+    },
+    {
+      "label": "100 xlm deposited",
+      "tx": "9cd3f14d9d290ff231db8c664f84b9eef3efcb3a48c53da8a072fb50c0aada24"
+    },
+    {
+      "label": "5 xlm short opened, swapped on soroswap",
+      "tx": "7b5565dda11a4908e95c2d24e4cdf8c1e05827f8a1743ca8dacffda79bdb6004"
+    },
+    {
+      "label": "79.2 xlm withdrawn while the short was open",
+      "tx": "05c984fb71949eb21012b5f355437fbfa2f383f6f48b3294bdbe9a09d13410eb"
+    },
+    {
+      "label": "short closed through soroswap",
+      "tx": "405269e1ada57eca0237f33645e523497c955332e7e178d6e189dd863cbbcc37"
+    },
+    {
+      "label": "a second short opened",
+      "tx": "a0a5daaae2b581cd6bac0f119d7898f3fad2914b3bd12e1ea64f76b1fdef8379"
+    },
+    {
+      "label": "returned without the pool",
+      "tx": "f846361fb3f2e2fcbe1bf17758e11543693684bce14f3efc9c9561c86cbf1b96"
+    },
+    {
+      "label": "rule and gate joined: vault created",
+      "tx": "5d92fd45758fef70f0424f9b73b3f40f56e549b5b82e60af420d3d0127ca44c4"
+    },
+    {
+      "label": "100 xlm deposited",
+      "tx": "ad189732668548e5f9741ea0b6847fe058ef037459d14d585341ec410d5d2409"
+    },
+    {
+      "label": "short opened once both rules allowed it",
+      "tx": "3cb8dd4c1013172ae976bb05918aa8abe5fa8fb3834e01ea2826f9cc4fa75c29"
+    },
+    {
+      "label": "that short closed through soroswap",
+      "tx": "ff29bace4d83b1147de7dc70e87470ce4692aad251ff2061d1d24ac6dc4809e9"
+    }
+  ],
+  "refused": "two refusals were checked by simulation and never sent, so they have no transaction. before any\nforecast signal, the joined vault gave the named bot a limit of 0 and `open` failed with error 2.\nafter it, both vaults gave another account a limit of 0."
 }

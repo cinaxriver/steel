@@ -153,8 +153,28 @@ oracle `CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63` (reflector), r
 every transaction below was sent by our own test accounts. they show the calls work, not that other
 people used them.
 
-| what happened | transaction |
-| ------------- | ----------- |
+| what happened                                        | transaction                                                                                                                   |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| a forecast sealed                                    | [`ab5505e1f01e`](https://stellar.expert/explorer/testnet/tx/ab5505e1f01e7431319fdcb0aee987682310b21ff154786a327b140f126c0b4c) |
+| that forecast opened, the next one sealed            | [`f8d831fac211`](https://stellar.expert/explorer/testnet/tx/f8d831fac21175496b90c7a62e06157a0ae618901fb13214e0cf367c255d0f5d) |
+| a second forecaster seals                            | [`93ee00fa2a1b`](https://stellar.expert/explorer/testnet/tx/93ee00fa2a1b08b28409d438bbac380fbffa303ebd88ba82de71ecc2801c0644) |
+| it opens its forecast                                | [`60d8c6f50b48`](https://stellar.expert/explorer/testnet/tx/60d8c6f50b48a2f6c5f17b5e92293a372969eccf7b82b27f8a1352a9266a2171) |
+| it is paid 1.2233 xlm, its reputation becomes 1.0446 | [`e5b38de0c457`](https://stellar.expert/explorer/testnet/tx/e5b38de0c457d06a75ac2f4cba889bc78949f0af5308061721816d428ebfaa8d) |
+| named trader rule: vault created                     | [`1db452280a51`](https://stellar.expert/explorer/testnet/tx/1db452280a5176c7f681bee268981a9f9131d5d39d1a656ab51364fa18f62d08) |
+| 100 xlm deposited                                    | [`9cd3f14d9d29`](https://stellar.expert/explorer/testnet/tx/9cd3f14d9d290ff231db8c664f84b9eef3efcb3a48c53da8a072fb50c0aada24) |
+| 5 xlm short opened, swapped on soroswap              | [`7b5565dda11a`](https://stellar.expert/explorer/testnet/tx/7b5565dda11a4908e95c2d24e4cdf8c1e05827f8a1743ca8dacffda79bdb6004) |
+| 79.2 xlm withdrawn while the short was open          | [`05c984fb7194`](https://stellar.expert/explorer/testnet/tx/05c984fb71949eb21012b5f355437fbfa2f383f6f48b3294bdbe9a09d13410eb) |
+| short closed through soroswap                        | [`405269e1ada5`](https://stellar.expert/explorer/testnet/tx/405269e1ada57eca0237f33645e523497c955332e7e178d6e189dd863cbbcc37) |
+| a second short opened                                | [`a0a5daaae2b5`](https://stellar.expert/explorer/testnet/tx/a0a5daaae2b581cd6bac0f119d7898f3fad2914b3bd12e1ea64f76b1fdef8379) |
+| returned without the pool                            | [`f846361fb3f2`](https://stellar.expert/explorer/testnet/tx/f846361fb3f2e2fcbe1bf17758e11543693684bce14f3efc9c9561c86cbf1b96) |
+| rule and gate joined: vault created                  | [`5d92fd45758f`](https://stellar.expert/explorer/testnet/tx/5d92fd45758fef70f0424f9b73b3f40f56e549b5b82e60af420d3d0127ca44c4) |
+| 100 xlm deposited                                    | [`ad1897326685`](https://stellar.expert/explorer/testnet/tx/ad189732668548e5f9741ea0b6847fe058ef037459d14d585341ec410d5d2409) |
+| short opened once both rules allowed it              | [`3cb8dd4c1013`](https://stellar.expert/explorer/testnet/tx/3cb8dd4c1013172ae976bb05918aa8abe5fa8fb3834e01ea2826f9cc4fa75c29) |
+| that short closed through soroswap                   | [`ff29bace4d83`](https://stellar.expert/explorer/testnet/tx/ff29bace4d83b1147de7dc70e87470ce4692aad251ff2061d1d24ac6dc4809e9) |
+
+two refusals were checked by simulation and never sent, so they have no transaction. before any
+forecast signal, the joined vault gave the named bot a limit of 0 and `open` failed with error 2.
+after it, both vaults gave another account a limit of 0.
 
 to compare the code with what is deployed, run this in `contracts/` with the package set to steel,
 vault, factory, rule, gate and compose. rust 1.99.1, stellar cli 30.1.0. steel is the rounds contract.
