@@ -75,6 +75,7 @@ limits
 the promise counts xlm, not dollars. a loss larger than the collateral, from a sharp jump or a short nobody closed in time, costs the vault xlm.
 forecast code you pass to the script runs with the agent keys. nothing on chain limits what a key
 spends, so give an agent only what you can lose.
+the web page also has a freighter (now varial) button. it has not been tried with the real extension.
 testnet only, not audited.
 `;
 

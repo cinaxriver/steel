@@ -20,7 +20,7 @@ const limits = [
   "Lender yield is low in this MVP: lenders are paid only when a short wins.",
   "The promise counts XLM, not dollars. A sharp price jump before anyone closes can cost the vault XLM.",
   "USDC is Soroswap's test token, and its test pool is not tied to the market price.",
-  "The Freighter button has not been tried with the real extension.",
+  "The Freighter (now Varial) button has not been tried with the real extension.",
   "Rule, gate and compose extend their storage only when a sent transaction calls them.",
   "Lean proves a model of the arithmetic, not the Rust code or the whole protocol.",
 ];

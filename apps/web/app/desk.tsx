@@ -197,14 +197,15 @@ export function Desk({ vaults, at }: { vaults: Vault[]; at: number }) {
                 quiet
                 disabled={busy}
                 onClick={() =>
-                  run("Waiting for Freighter…", async () => {
+                  run("Waiting for Freighter (now Varial)…", async () => {
                     setSigner(await freighter());
-                    return { message: "Freighter connected." };
+                    return { message: "Freighter (now Varial) connected." };
                   })
                 }
               >
-                Connect Freighter (not tested with real extension)
+                Connect Freighter (now Varial)
               </Button>
+              <p className="text-muted">Not tested with the real extension.</p>
             </>
           )}
         </div>

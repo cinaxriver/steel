@@ -8,24 +8,49 @@ first loss. past what the collateral covers, the vault loses xlm.
 
 stellar testnet. not audited.
 
-## judge it in 2 minutes
+## How to run
+
+**setup.** you need git, [bun](https://bun.sh) 1.4 or newer and internet. no wallet.
 
 ```
 git clone https://github.com/cinaxriver/steel
 cd steel
-bun install
-bun run dev
 ```
 
-open http://127.0.0.1:3000.
+**environment variables.** No environment variables required. there are no secrets to set.
+
+**start the demo** with one command, then open http://127.0.0.1:3000:
+
+```
+bun install && bun run dev
+```
+
+**start the agents** (after `bun install`):
+
+```
+bun run agents --rounds 1
+```
+
+it runs three fixed-rule bots and one trader on testnet, and makes and funds its own test keys. the
+first transaction can take 5 minutes and the whole run about 20.
+
+### judge it in 2 minutes
 
 1. press **start with free test account (friendbot)**.
 2. pick a vault marked **ready to short** and open the **short** tab. if none is ready, open **new
    vault**, create one, lend 100 xlm to it and short at once.
 3. read **architecture and verification** and **on-chain proof** further down the page.
 
-from a terminal, `bun run agents --rounds 1` runs three fixed-rule bots and one trader on testnet. the
-first transaction can take 5 minutes and the whole run about 20.
+### the four tabs
+
+- **lend:** deposit and withdraw.
+- **short:** open and close.
+- **forecast:** send one number, or start a simple agent. it runs while the page is open.
+- **new vault:** pick a trade size, a max duration and a rule: none, forecast gate, named trader,
+  both joined, or your own contract address.
+
+after a short closes, that vault rests for 6 rounds, about 30 minutes. you do not have to wait: create
+your own vault.
 
 ## what is in it
 
@@ -36,20 +61,6 @@ first transaction can take 5 minutes and the whole run about 20.
 - **proved arithmetic.** lean 4 theorems cover the limit, the payout and rule chains. lean also writes
   338 cases that a rust test runs against the contracts.
 - **rule before signature.** the vault asks the rule before it asks the seller to sign.
-
-## run it
-
-needs bun 1.4 or newer and internet. no wallet, no environment variables. the start command is
-`bun run dev`, as above. the page has four tabs:
-
-- **lend:** deposit and withdraw.
-- **short:** open and close.
-- **forecast:** send one number, or start a simple agent. it runs while the page is open.
-- **new vault:** pick a trade size, a max duration and a rule: none, forecast gate, named trader,
-  both joined, or your own contract address.
-
-after a short closes, that vault rests for 6 rounds, about 30 minutes. you do not have to wait: create
-your own vault.
 
 ## who it is for
 
@@ -235,7 +246,7 @@ stellar contract build --package vault
 **testnet and code**
 
 - usdc is soroswap's test token, not circle's, and its test pool is not tied to the market price.
-- the freighter button has not been tried with the real extension.
+- the freighter (now varial) button has not been tried with the real extension.
 - anyone can create a vault, so the list can fill with junk.
 - storage expires 30 days after the last extension and then needs a restore. rule, gate and compose
   extend theirs only when a sent transaction calls them, a simulated call does not count.

@@ -26,12 +26,12 @@ export async function testAccount() {
 
 export async function freighter(): Promise<Signer> {
   if (!(await isConnected()).isConnected) {
-    throw new Error("Freighter is not installed. Use a test account instead.");
+    throw new Error("Freighter (now Varial) is not installed. Use a test account instead.");
   }
   const access = await requestAccess();
   if (access.error) throw new Error(access.error.message);
   if ((await getNetwork()).networkPassphrase !== Networks.TESTNET) {
-    throw new Error("Switch Freighter to Testnet, then connect again.");
+    throw new Error("Switch Freighter (now Varial) to Testnet, then connect again.");
   }
   return {
     address: access.address,
