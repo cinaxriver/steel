@@ -1,25 +1,14 @@
 # steel
 
-a vault for trading bots you do not have to trust, on stellar with soroban. the bot posts collateral
-and tells the vault to sell. it never takes the vault's xlm out. the first working use is a short on
-xlm: the vault sells on soroswap, keeps the usdc and buys the xlm back later, and the bot's collateral
-takes the first loss. past what the collateral covers, the vault loses xlm.
+let trading bots act through your vault without ever holding your xlm. on stellar with soroban.
+
+a bot posts xlm collateral and tells the vault to sell. the first working use is a short on xlm: the
+vault sells on soroswap, keeps the usdc and buys the xlm back later, and the bot's collateral takes the
+first loss. past what the collateral covers, the vault loses xlm.
 
 stellar testnet. not audited.
 
-## what is in it
-
-- **the bot does not get the xlm.** it can have the vault sell and buy back on soroswap, or hand back
-  every sold xlm itself and keep the usdc. it cannot withdraw.
-- **rules that only shrink.** a vault can carry a rule contract, or several joined. a rule can lower a
-  limit, never raise it. withdraw, close, repay and buyout never ask a rule.
-- **proved arithmetic.** lean 4 theorems cover the limit, the payout and rule chains. lean also writes
-  338 cases that a rust test runs against the contracts.
-- **rule before signature.** the vault asks the rule before it asks the seller to sign.
-
-## try it
-
-needs bun 1.4 or newer and internet. no wallet, no environment variables.
+## judge it in 2 minutes
 
 ```
 git clone https://github.com/cinaxriver/steel
@@ -28,15 +17,39 @@ bun install
 bun run dev
 ```
 
-open http://127.0.0.1:3000 and press "start with a free test account".
+open http://127.0.0.1:3000.
+
+1. press **start with free test account (friendbot)**.
+2. pick a vault marked **ready to short** and open the **short** tab. if none is ready, open **new
+   vault**, create one, lend 100 xlm to it and short at once.
+3. read **architecture and verification** and **on-chain proof** further down the page.
+
+from a terminal, `bun run agents --rounds 1` runs three fixed-rule bots and one trader on testnet. the
+first transaction can take 5 minutes and the whole run about 20.
+
+## what is in it
+
+- **the bot does not get the xlm.** it can only have the vault sell on soroswap, buy back, or repay
+  every sold xlm itself and keep the usdc. it can never withdraw vault funds.
+- **rules that only shrink.** a vault can carry a rule contract, or several joined. a rule can lower a
+  limit, never raise it. withdraw, close, repay and buyout never ask a rule.
+- **proved arithmetic.** lean 4 theorems cover the limit, the payout and rule chains. lean also writes
+  338 cases that a rust test runs against the contracts.
+- **rule before signature.** the vault asks the rule before it asks the seller to sign.
+
+## run it
+
+needs bun 1.4 or newer and internet. no wallet, no environment variables. the start command is
+`bun run dev`, as above. the page has four tabs:
 
 - **lend:** deposit and withdraw.
 - **short:** open and close.
 - **forecast:** send one number, or start a simple agent. it runs while the page is open.
-- **new vault:** pick a trade size, a time limit and optionally a rule.
+- **new vault:** pick a trade size, a max duration and a rule: none, forecast gate, named trader,
+  both joined, or your own contract address.
 
-after a short closes, that vault rests for 6 rounds, about 30 minutes. you do not have to wait: in
-**new vault** create your own, deposit, and open a short at once.
+after a short closes, that vault rests for 6 rounds, about 30 minutes. you do not have to wait: create
+your own vault.
 
 ## who it is for
 
@@ -86,7 +99,8 @@ sign. what the tests show:
 - `the_sellers_signature_covers_only_the_open_and_the_collateral`: after a normal open, `env.auths()`
   holds `open` and the collateral transfer and nothing else.
 
-this is unit test evidence. we did not try an attack with a wallet on testnet.
+the first test is the one that catches a wrong order. this is unit test evidence, we did not try an
+attack with a wallet on testnet.
 
 ## proofs
 
@@ -139,14 +153,14 @@ that is 50 contract tests and 6 script tests.
 
 ## on testnet
 
-| contract | address                                                    | wasm sha256                                                        |
-| -------- | ---------------------------------------------------------- | ------------------------------------------------------------------ |
-| rounds   | `CATBBAUD3424M5H26J76IU7G3V4HUKSQJLMT4EZX5DOLUKCMBZKAETU3` | `f16fdc48859c5cea3850b7c0220dbfe47aa5e03a3cda84e202a639d9e755f75c` |
-| vault    | `CBAATINTBFBSKDLF5EJL2UVKECLWZTRD7HJLWTONVNXPXYEOBTCEPFAS` | `b8133905113ff72a5b7be12af5f3024b59d58db83afb39fdb392c93902e440b9` |
-| factory  | `CBUWLFALPEE6O4NW5O2Q3C5LQI6ZISDSWRRN7OAB5S6O4OHQF6UPOUHF` | `068a89958d554561b6976ccb68e0e4ba8a88a44b5a93b769ed405c85df30b655` |
-| rule     | `CBNXNJ4QQJLYCTPLVB3QWUREBNCAX7L2AGDNKNEPTT3BGJ5TJ6FO2ZTN` | `c8f02e88aa81aea86bfd493ff0632c4386f829d4ae3c66f93ad79ced37d702a0` |
-| gate     | `CAZUQVXWX6LY3SOXDB72XKY6MEEZQRXDGWIZXY4AIJKNO7W3YSFO6RWV` | `2222f16d828315d3e32d71336ae3cb46c86a65f211945ec2e5eeb3a085b39d0a` |
-| compose  | `CAJR5F5BEBEB5AI2QOTPGLZR4O36WQAX7S477AI7DY5KL5453SEVVUT2` | `961e4b9e80962a41a563123a7b682531eada62a08f5c96c6b5df4ff5e08e5f15` |
+| contract | address                                                                                                                                                                 | wasm sha256                                                        |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| rounds   | [`CATBBAUD3424M5H26J76IU7G3V4HUKSQJLMT4EZX5DOLUKCMBZKAETU3`](https://stellar.expert/explorer/testnet/contract/CATBBAUD3424M5H26J76IU7G3V4HUKSQJLMT4EZX5DOLUKCMBZKAETU3) | `f16fdc48859c5cea3850b7c0220dbfe47aa5e03a3cda84e202a639d9e755f75c` |
+| vault    | [`CBAATINTBFBSKDLF5EJL2UVKECLWZTRD7HJLWTONVNXPXYEOBTCEPFAS`](https://stellar.expert/explorer/testnet/contract/CBAATINTBFBSKDLF5EJL2UVKECLWZTRD7HJLWTONVNXPXYEOBTCEPFAS) | `b8133905113ff72a5b7be12af5f3024b59d58db83afb39fdb392c93902e440b9` |
+| factory  | [`CBUWLFALPEE6O4NW5O2Q3C5LQI6ZISDSWRRN7OAB5S6O4OHQF6UPOUHF`](https://stellar.expert/explorer/testnet/contract/CBUWLFALPEE6O4NW5O2Q3C5LQI6ZISDSWRRN7OAB5S6O4OHQF6UPOUHF) | `068a89958d554561b6976ccb68e0e4ba8a88a44b5a93b769ed405c85df30b655` |
+| rule     | [`CBNXNJ4QQJLYCTPLVB3QWUREBNCAX7L2AGDNKNEPTT3BGJ5TJ6FO2ZTN`](https://stellar.expert/explorer/testnet/contract/CBNXNJ4QQJLYCTPLVB3QWUREBNCAX7L2AGDNKNEPTT3BGJ5TJ6FO2ZTN) | `c8f02e88aa81aea86bfd493ff0632c4386f829d4ae3c66f93ad79ced37d702a0` |
+| gate     | [`CAZUQVXWX6LY3SOXDB72XKY6MEEZQRXDGWIZXY4AIJKNO7W3YSFO6RWV`](https://stellar.expert/explorer/testnet/contract/CAZUQVXWX6LY3SOXDB72XKY6MEEZQRXDGWIZXY4AIJKNO7W3YSFO6RWV) | `2222f16d828315d3e32d71336ae3cb46c86a65f211945ec2e5eeb3a085b39d0a` |
+| compose  | [`CAJR5F5BEBEB5AI2QOTPGLZR4O36WQAX7S477AI7DY5KL5453SEVVUT2`](https://stellar.expert/explorer/testnet/contract/CAJR5F5BEBEB5AI2QOTPGLZR4O36WQAX7S477AI7DY5KL5453SEVVUT2) | `961e4b9e80962a41a563123a7b682531eada62a08f5c96c6b5df4ff5e08e5f15` |
 
 oracle `CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63` (reflector), router `CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD` (soroswap).
 
@@ -223,7 +237,8 @@ stellar contract build --package vault
 - usdc is soroswap's test token, not circle's, and its test pool is not tied to the market price.
 - the freighter button has not been tried with the real extension.
 - anyone can create a vault, so the list can fill with junk.
-- storage expires 30 days after the last extension and then needs a restore.
+- storage expires 30 days after the last extension and then needs a restore. rule, gate and compose
+  extend theirs only when a sent transaction calls them, a simulated call does not count.
 - the web app has no tests beyond the script tests above.
 
 ## origin
