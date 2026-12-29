@@ -17,7 +17,7 @@ import {
   type Memory,
   type Sealed,
 } from "../app/act";
-import { address, reputation, slot, state, type Vault } from "../app/chain";
+import { address, reputation, state, type Vault } from "../app/chain";
 import { bondFor, collateralFor } from "./size";
 
 const { values } = parseArgs({
