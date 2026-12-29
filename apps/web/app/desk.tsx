@@ -36,7 +36,6 @@ const terms = [
 const reasons: Record<string, string> = {
   "2": "that amount does not work here.",
   "3": "the price oracle has no fresh price, try again later.",
-  "4": "shorting is closed right now.",
   "5": "a short is open, or one closed less than 30 minutes ago.",
   "6": "this short is already closed.",
   "10": "not enough xlm for that.",
@@ -83,15 +82,7 @@ function memory(owner: string): Memory {
   };
 }
 
-export function Desk({
-  vaults,
-  selected,
-  average,
-}: {
-  vaults: Vault[];
-  selected: string;
-  average: number | null;
-}) {
+export function Desk({ vaults, selected }: { vaults: Vault[]; selected: string }) {
   const router = useRouter();
   const vault = vaults.find((item) => item.address === selected) ?? vaults[0];
   const trade = vault.trade;
@@ -237,7 +228,7 @@ export function Desk({
 
   const posting = /^\d+(\.\d{1,7})?$/.test(stake.trim()) ? collateral() : needed;
   const selling = posting * 5n < sell ? posting * 5n : sell;
-  const why = blockers(vault, average);
+  const why = blockers(vault);
   if (signer && wallet < posting)
     why.push(`your account needs ${amount(posting)} xlm of collateral.`);
   if (vault.rule && allowed !== null && allowed < (tenth > 1_000_000n ? tenth : 1_000_000n))
@@ -304,11 +295,11 @@ export function Desk({
             disabled={busy}
             onClick={() => run("waiting for freighter…", async () => setSigner(await freighter()))}
           >
-            connect freighter
+            connect freighter (untested)
           </Button>
           <p className="text-muted">
             the test account is made in your browser and filled with free testnet xlm. nothing to
-            install.
+            install. freighter support has not been tried with the real extension.
           </p>
         </>
       )}
@@ -398,7 +389,7 @@ export function Desk({
               </p>
               <p className="font-medium">
                 {open
-                  ? `you can open one now: agents say ${average}% for a rise.`
+                  ? "you can open one now. your collateral is the only permission you need."
                   : "you cannot open one yet, because:"}
               </p>
               {open ? (

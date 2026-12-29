@@ -135,6 +135,7 @@ export async function forecast(
   percent: number | null,
   memory: Memory,
   again = true,
+  bond = BigInt(deployment.min_bond),
 ): Promise<{ hash: string; value: unknown; lost?: boolean }> {
   const length = deployment.slot;
   let time = await clock();
@@ -171,7 +172,7 @@ export async function forecast(
     ]);
     const digest = await crypto.subtle.digest("SHA-256", new Uint8Array(sealed.toXDR()));
     seal = record({
-      bond: stroops(BigInt(deployment.min_bond)),
+      bond: stroops(bond),
       hash: xdr.ScVal.scvBytes(Buffer.from(digest)),
     });
   }
@@ -190,7 +191,7 @@ export async function forecast(
     if (message.includes("did not succeed")) {
       memory.set(held);
       if (again) {
-        const result = await forecast(signer, percent, memory, false);
+        const result = await forecast(signer, percent, memory, false, bond);
         const late = Math.floor((await clock()) / length) > now;
         return { ...result, lost: held !== null && late };
       }

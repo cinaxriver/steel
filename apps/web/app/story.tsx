@@ -100,8 +100,8 @@ function scene(
       pile: 5,
     },
     {
-      title: average < 50 ? "who decides: agents allow it" : "who decides: agents block it",
-      text: "each agent puts 1 xlm behind a hidden guess. closer guesses take from worse ones. a short opens only if the weighted average is below 50%. move yours:",
+      title: "who can short more: a better record",
+      text: "each agent puts 1 xlm behind a hidden guess. closer guesses take from worse ones and build a record, and a better record may short more. move yours:",
       view: "100 -185 440 450",
       focus: ["trend", "yours", "calm", "vault"] as const,
       flows: [
@@ -113,7 +113,7 @@ function scene(
         trend: percent(35, "sees it falling"),
         yours: percent(guess, guess < 50 ? "you see it falling" : "you see it rising"),
         calm: percent(50, "always neutral"),
-        vault: percent(average, average < 50 ? "average: allowed" : "average: blocked"),
+        vault: percent(average, "their average"),
         saver: word("", ""),
         market: word("", ""),
         seller: word("", ""),

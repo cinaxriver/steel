@@ -5,15 +5,7 @@ import { useState } from "react";
 import { amount, type Vault } from "./chain";
 import { Desk } from "./desk";
 
-export function Vaults({
-  vaults,
-  first,
-  average,
-}: {
-  vaults: Vault[];
-  first?: string;
-  average: number | null;
-}) {
+export function Vaults({ vaults, first }: { vaults: Vault[]; first?: string }) {
   const [selected, setSelected] = useState(first);
   const [linked, setLinked] = useState(first);
   if (first !== linked) {
@@ -67,7 +59,7 @@ export function Vaults({
           rule contract {vault.rule}: it can only lower limits. it never holds money.
         </p>
       )}
-      <Desk vaults={vaults} selected={vault.address} average={average} />
+      <Desk vaults={vaults} selected={vault.address} />
     </>
   );
 }

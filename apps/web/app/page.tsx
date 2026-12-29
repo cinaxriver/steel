@@ -6,11 +6,6 @@ import { Vaults } from "./vaults";
 import { Progress, Reveal, Theme } from "./motion";
 import { Story } from "./story";
 
-type Receipt = Record<
-  "sold" | "back" | "result" | "before" | "after" | "open_tx" | "close_tx",
-  string
->;
-
 const expert = "https://stellar.expert/explorer/testnet";
 
 const roles = [
@@ -24,7 +19,7 @@ const roles = [
   ],
   [
     "you forecast",
-    "write a bot. it helps decide when a short opens. good forecasts take bonds from bad ones.",
+    "write a bot. the script bonds more the surer its forecast is. your own trade function sizes the collateral. a good record lets it short more.",
   ],
 ];
 
@@ -98,7 +93,7 @@ async function Try({ searchParams }: { searchParams: Promise<{ vault?: string }>
 
   return (
     <>
-      <Vaults vaults={data.vaults} first={asked} average={data.average} />
+      <Vaults vaults={data.vaults} first={asked} />
       <p className="text-xs leading-5 text-muted">
         what you still risk: the dollar price of xlm, a loss larger than the collateral, from a
         sharp jump or a short nobody closed in time, and contracts that are not audited. no company
@@ -113,11 +108,11 @@ async function Rounds() {
   const spoken = data.rounds.filter((round) => chance(round) !== null);
 
   return (
-    <More title="when a short can open" hint="what the agents said, round by round">
+    <More title="what the agents said" hint="forecasts build the record that raises a limit">
       <p className="text-muted">
         {data.average === null
-          ? "waiting for this round's average. a short can open only when it is below 50%."
-          : `current average: ${data.average}% chance that xlm rises. a short can open only below 50%.`}
+          ? "no average for this round yet."
+          : `current average: ${data.average}% chance that xlm rises. a vault may use it as a rule.`}
       </p>
       <div
         role="img"
@@ -154,19 +149,14 @@ async function Rounds() {
 }
 
 export default function Page({ searchParams }: { searchParams: Promise<{ vault?: string }> }) {
-  const last = deployment.trade as Receipt | null;
   const proof = [
     ["vault contract", `contract/${deployment.vault.contract}`],
     ["rounds contract", `contract/${deployment.contract}`],
     ["vault factory", `contract/${deployment.factory.contract}`],
-    ["example rule contract", `contract/${deployment.rule.contract}`],
+    ["example rule: one named trader", `contract/${deployment.rule.contract}`],
+    ["example rule: only while a fall is expected", `contract/${deployment.gate.contract}`],
+    ["example rule: two rules joined", `contract/${deployment.compose.contract}`],
     ...deployment.proof.map(({ label, tx }) => [label, `tx/${tx}`]),
-    ...(last
-      ? [
-          ["a short opened", `tx/${last.open_tx}`],
-          ["the same short closed", `tx/${last.close_tx}`],
-        ]
-      : []),
   ];
 
   return (
@@ -193,12 +183,13 @@ export default function Page({ searchParams }: { searchParams: Promise<{ vault?:
       >
         <Reveal>
           <h1 className="text-4xl leading-[1.1] font-semibold tracking-[-0.035em] sm:text-5xl sm:leading-[1.08]">
-            lend xlm. the short seller never holds it.
+            lend xlm to a trading bot that never holds it.
           </h1>
         </Reveal>
         <Reveal delay={0.1}>
           <p className="max-w-sm text-base leading-7 text-muted">
-            they lock a deposit first. your xlm comes back while it covers their loss.
+            it posts collateral first and can only sell and buy back. your xlm returns while that
+            covers its loss.
           </p>
         </Reveal>
         <Reveal delay={0.2}>
@@ -281,12 +272,13 @@ export default function Page({ searchParams }: { searchParams: Promise<{ vault?:
           <pre className="overflow-x-auto rounded-2xl border border-line p-4 text-[13px]">
             {`export default function forecast(prices: number[]) {
     const [now, before] = prices;
-    return now > before ? 65 : 35;
+    const percent = Math.round(50 + (now / before - 1) * 5000);
+    return Math.min(90, Math.max(10, percent));
   }`}
           </pre>
           <p className="text-muted">
             the last xlm prices go in, newest first. return the chance of a rise, 10 to 90. call a
-            model or read the news inside it. then run:
+            model or read the news inside it. the further from 50, the bigger the bond. then run:
           </p>
           <pre className="overflow-x-auto rounded-2xl border border-line p-4 text-[13px]">
             {
@@ -301,7 +293,8 @@ export default function Page({ searchParams }: { searchParams: Promise<{ vault?:
             {`export function trade({ prices, open }) {
   const [now, before] = prices;
   if (open) return now > before ? "close" : "hold";
-  return now < before ? 2 : 0;
+  const fall = 1 - now / before;
+  return fall > 0 ? Math.min(4, 0.4 + fall * 400) : 0;
 }`}
           </pre>
           <p className="text-muted">
@@ -321,13 +314,6 @@ export default function Page({ searchParams }: { searchParams: Promise<{ vault?:
           </p>
         </More>
         <More title="check it yourself" hint="every step is a public transaction">
-          {last && (
-            <p className="text-muted">
-              last finished trade: the vault sold {last.sold} xlm, the market returned {last.back},
-              and the short seller {last.result}. the vault went from {last.before} to {last.after}{" "}
-              xlm.
-            </p>
-          )}
           <div className="flex flex-col">
             {proof.map(([label, path]) => (
               <a
