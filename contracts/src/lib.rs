@@ -1,8 +1,8 @@
 #![no_std]
 
 use soroban_sdk::{
-    Address, BytesN, Env, Symbol, Vec, contract, contractclient, contracterror, contractimpl,
-    contracttype, panic_with_error, token, xdr::ToXdr,
+    Address, BytesN, Env, Symbol, Vec, contract, contractclient, contracterror, contractevent,
+    contractimpl, contracttype, panic_with_error, token, xdr::ToXdr,
 };
 
 const FULL: i128 = 10_000;
@@ -91,6 +91,30 @@ enum Key {
     Round(u64),
     Agent(Address),
     Stake(u64, Address),
+}
+
+#[contractevent]
+pub struct Sealed {
+    #[topic]
+    pub agent: Address,
+    pub round: u64,
+    pub bond: i128,
+}
+
+#[contractevent]
+pub struct Revealed {
+    #[topic]
+    pub agent: Address,
+    pub round: u64,
+    pub chance: u32,
+}
+
+#[contractevent]
+pub struct Paid {
+    #[topic]
+    pub agent: Address,
+    pub amount: i128,
+    pub reputation: i128,
 }
 
 #[contracterror]
@@ -195,6 +219,12 @@ fn commit(env: &Env, config: &Config, agent: &Address, player: &mut Agent, now: 
     };
     save(env, &key, &stake);
     player.open.push_back(now);
+    Sealed {
+        agent: agent.clone(),
+        round: now,
+        bond: seal.bond,
+    }
+    .publish(env);
 }
 
 fn reveal(env: &Env, agent: &Address, player: &Agent, number: u64, open: Open) {
@@ -219,6 +249,12 @@ fn reveal(env: &Env, agent: &Address, player: &Agent, number: u64, open: Open) {
     save(env, &Key::Round(number), &round);
     stake.chance = Some(open.chance);
     save(env, &key, &stake);
+    Revealed {
+        agent: agent.clone(),
+        round: number,
+        chance: open.chance,
+    }
+    .publish(env);
 }
 
 fn resolve(env: &Env, config: &Config, number: u64) -> Option<Round> {
@@ -272,6 +308,12 @@ fn settle(env: &Env, config: &Config, agent: &Address, player: &mut Agent) -> i1
             agent,
             &paid,
         );
+        Paid {
+            agent: agent.clone(),
+            amount: paid,
+            reputation: player.reputation,
+        }
+        .publish(env);
     }
     paid
 }

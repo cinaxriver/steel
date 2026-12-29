@@ -23,4 +23,4 @@ codegen-units = 1
 lto = true
 
 [workspace]
-members = ["factory", "rule", "vault"]
+members = ["compose", "factory", "gate", "rule", "vault"]

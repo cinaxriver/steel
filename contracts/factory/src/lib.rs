@@ -2,7 +2,7 @@
 
 use soroban_sdk::{
     Address, BytesN, ContractExecutable, Env, IntoVal, Symbol, Val, contract, contracterror,
-    contractimpl, contracttype, panic_with_error,
+    contractevent, contractimpl, contracttype, panic_with_error,
 };
 
 const SHORTEST: u64 = 300;
@@ -44,6 +44,16 @@ enum Key {
     Vault(u32),
 }
 
+#[contractevent]
+pub struct Created {
+    #[topic]
+    pub owner: Address,
+    pub vault: Address,
+    pub cap: u32,
+    pub term: u64,
+    pub guard: Option<Address>,
+}
+
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum Error {
@@ -82,7 +92,7 @@ impl Factory {
             slot: base.slot,
             term,
             cap,
-            guard,
+            guard: guard.clone(),
         };
         let vault = env
             .deployer()
@@ -92,6 +102,14 @@ impl Factory {
         keep(&env, &Key::Vault(count), &vault);
         keep(&env, &Key::Count, &(count + 1));
         env.storage().instance().extend_ttl(KEEP, KEEP);
+        Created {
+            owner,
+            vault: vault.clone(),
+            cap,
+            term,
+            guard,
+        }
+        .publish(&env);
         vault
     }
 

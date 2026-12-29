@@ -3,13 +3,12 @@
 use soroban_sdk::{
     Address, Env, IntoVal, Symbol, Vec,
     auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
-    contract, contractclient, contracterror, contractimpl, contracttype, panic_with_error, token,
-    vec,
+    contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
+    panic_with_error, token, vec,
 };
 
 const FULL: i128 = 10_000;
 const TOLERANCE: i128 = 300;
-const HALF: u32 = 5_000;
 const LEVERAGE: i128 = 5;
 const START: i128 = 10_000;
 const NEWCOMER: i128 = 2_500;
@@ -48,7 +47,6 @@ pub struct Agent {
 
 #[contractclient(name = "SignalClient")]
 pub trait Signal {
-    fn signal(env: Env, round: u64) -> Option<u32>;
     fn agent(env: Env, agent: Address) -> Option<Agent>;
 }
 
@@ -111,13 +109,62 @@ enum Key {
     Shares(Address),
 }
 
+#[contractevent]
+pub struct Deposited {
+    #[topic]
+    pub from: Address,
+    pub amount: i128,
+    pub shares: i128,
+}
+
+#[contractevent]
+pub struct Withdrawn {
+    #[topic]
+    pub from: Address,
+    pub amount: i128,
+    pub shares: i128,
+}
+
+#[contractevent]
+pub struct Opened {
+    #[topic]
+    pub backer: Address,
+    pub backing: i128,
+    pub sold: i128,
+    pub bought: i128,
+}
+
+#[contractevent]
+pub struct Closed {
+    #[topic]
+    pub backer: Address,
+    pub back: i128,
+    pub owed: i128,
+}
+
+#[contractevent]
+pub struct Repaid {
+    #[topic]
+    pub backer: Address,
+    pub paid: i128,
+}
+
+#[contractevent]
+pub struct BoughtOut {
+    #[topic]
+    pub backer: Address,
+    #[topic]
+    pub from: Address,
+    pub paid: i128,
+    pub owed: i128,
+}
+
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum Error {
     BadConfig = 1,
     BadAmount = 2,
     NoPrice = 3,
-    NoSignal = 4,
     Busy = 5,
     NoPosition = 6,
 }
@@ -156,6 +203,12 @@ impl Vault {
             Self::shares(env.clone(), from.clone()) + minted,
         );
         keep(&env, &book);
+        Deposited {
+            from,
+            amount,
+            shares: minted,
+        }
+        .publish(&env);
         minted
     }
 
@@ -186,6 +239,12 @@ impl Vault {
         hold(&env, &from, owned - shares);
         keep(&env, &book);
         send(&env, &config.xlm, &from, xlm);
+        Withdrawn {
+            from,
+            amount: xlm,
+            shares,
+        }
+        .publish(&env);
         xlm
     }
 
@@ -197,10 +256,6 @@ impl Vault {
         let now = time / config.slot;
         if now <= book.closed + PAUSE {
             panic_with_error!(&env, Error::Busy);
-        }
-        match SignalClient::new(&env, &config.steel).signal(&now.saturating_sub(2)) {
-            Some(chance) if chance < HALF => {}
-            _ => panic_with_error!(&env, Error::NoSignal),
         }
         let limit = book.xlm * i128::from(config.cap) / FULL;
         let sold = (backing * LEVERAGE).min(Self::limit(env.clone(), backer.clone()));
@@ -224,6 +279,13 @@ impl Vault {
         };
         env.storage().instance().set(&Key::Position, &position);
         keep(&env, &book);
+        Opened {
+            backer: position.backer,
+            backing,
+            sold,
+            bought,
+        }
+        .publish(&env);
         sold
     }
 
@@ -258,7 +320,10 @@ impl Vault {
             position.bought,
             least,
         );
-        (back, settle(&env, &config, book, position, back))
+        let backer = position.backer.clone();
+        let owed = settle(&env, &config, book, position, back);
+        Closed { backer, back, owed }.publish(&env);
+        (back, owed)
     }
 
     pub fn buyout(env: Env, from: Address) -> (i128, i128) {
@@ -277,7 +342,16 @@ impl Vault {
         let back = position.bought * UNIT / price * (FULL - TOLERANCE) / FULL;
         receive(&env, &config.xlm, &from, back);
         send(&env, &config.usdc, &from, position.bought);
-        (back, settle(&env, &config, book, position, back))
+        let backer = position.backer.clone();
+        let owed = settle(&env, &config, book, position, back);
+        BoughtOut {
+            backer,
+            from,
+            paid: back,
+            owed,
+        }
+        .publish(&env);
+        (back, owed)
     }
 
     pub fn repay(env: Env) -> i128 {
@@ -301,6 +375,11 @@ impl Vault {
         keep(&env, &book);
         send(&env, &config.usdc, &position.backer, position.bought);
         send(&env, &config.xlm, &position.backer, position.backing);
+        Repaid {
+            backer: position.backer,
+            paid,
+        }
+        .publish(&env);
         paid
     }
 

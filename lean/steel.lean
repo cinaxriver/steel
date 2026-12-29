@@ -16,6 +16,9 @@ def guarded (amount : Int) (rule : Option Int) : Int :=
   | none => 0
   | some answer => max 0 (min answer amount)
 
+def chained (amount : Int) (rules : List (Int → Option Int)) : Int :=
+  rules.foldl (fun left rule => guarded left (rule left)) amount
+
 def owed (back sold backing : Int) : Int :=
   if sold ≤ back then backing + (back - sold) * share / full
   else max (backing - (sold - back)) 0
@@ -64,13 +67,24 @@ theorem rule_only_shrinks (amount : Int) (rule : Option Int) (h : 0 ≤ amount) 
     0 ≤ guarded amount rule ∧ guarded amount rule ≤ amount := by
   cases rule <;> simp only [guarded] <;> omega
 
+theorem composed_rules_only_shrink
+    (rules : List (Int → Option Int)) (amount : Int) (h : 0 ≤ amount) :
+    0 ≤ chained amount rules ∧ chained amount rules ≤ amount := by
+  induction rules generalizing amount with
+  | nil => exact ⟨h, Int.le_refl amount⟩
+  | cons rule rest step =>
+    have first := rule_only_shrinks amount (rule amount) h
+    have later := step (guarded amount (rule amount)) first.1
+    exact ⟨later.1, Int.le_trans later.2 first.2⟩
+
 theorem nothing_is_created (xlm back sold backing : Int) :
     after xlm back sold backing + owed back sold backing = xlm - sold + back + backing := by
   simp only [after]
   omega
 
-theorem seller_never_owes_more_than_collateral
-    (back sold backing : Int) (h : 0 ≤ backing) : 0 ≤ owed back sold backing := by
+theorem seller_loses_at_most_the_collateral
+    (back sold backing : Int) (h : 0 ≤ backing) :
+    0 ≤ owed back sold backing ∧ backing - owed back sold backing ≤ backing := by
   simp only [owed, share, full]
   split <;> omega
 
