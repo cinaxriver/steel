@@ -6,7 +6,7 @@ a bot posts xlm collateral and tells the vault to sell. the first working use is
 vault sells on soroswap, keeps the usdc and buys the xlm back later, and the bot's collateral takes the
 first loss. past what the collateral covers, the vault loses xlm.
 
-stellar testnet. not audited.
+live on stellar testnet: https://steel-stellar.pages.dev. not audited.
 
 ![the first screen with live testnet numbers and the desk](docs/desk.png)
 
