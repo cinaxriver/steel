@@ -29,6 +29,8 @@ const vaultErrors: Record<string, string> = {
   "5": "A short is open, or one closed less than 30 minutes ago.",
   "6": "This short is already closed.",
   "10": "Not enough XLM for that.",
+  "507":
+    "The Soroswap test pool offers less than the vault accepts, usually because its price is more than 3% away from the oracle. Nothing was swapped. Try again later.",
 };
 
 function explain(error: unknown, table = vaultErrors) {
@@ -155,23 +157,24 @@ export function Desk({ vaults, at }: { vaults: Vault[]; at: number }) {
           {signer ? (
             <>
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold tracking-wide text-muted">Test account</span>
+                <span className="text-xs font-semibold tracking-wide text-muted">
+                  {signer.external ? "Freighter (now Varial)" : "Test account"}
+                </span>
                 <button
                   className="cursor-pointer text-muted underline"
                   onClick={() => {
-                    if (
-                      !confirm("This deletes the test account and anything it holds. Continue?")
-                    ) {
-                      return;
-                    }
-                    forget();
+                    const warning = signer.external
+                      ? "This disconnects the wallet from this page. No key is deleted. Continue?"
+                      : "This deletes the test account and anything it holds. Continue?";
+                    if (!confirm(warning)) return;
+                    if (!signer.external) forget();
                     setSigner(null);
                     setLimits({});
                     setMine({ vault: "", shares: 0n, xlm: 0n });
                     say("");
                   }}
                 >
-                  Sign out
+                  {signer.external ? "Disconnect wallet" : "Sign out"}
                 </button>
               </div>
               <p className="font-mono">{short(signer.address)}</p>

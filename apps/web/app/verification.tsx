@@ -21,7 +21,7 @@ const cards = [
     title: "Lean 4 to Rust bridge",
     points: [
       "12 Lean 4 theorems, no sorry, cover the limit, the payout and rule chains.",
-      "Lean writes 338 boundary cases; a Rust test reproduces each one on the real contracts.",
+      "Lean writes 338 generated cases; a Rust unit test reproduces each one on the contract code, with a mocked oracle, pool and record.",
       "50 cargo tests and 6 script tests.",
       "Not modelled: swaps, the oracle, token transfers, signatures, time, shares, buyout, forecast scoring and storage expiry.",
     ],

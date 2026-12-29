@@ -11,7 +11,11 @@ import {
 import deployment from "../../../deployments/testnet.json";
 import { address, server, symbol } from "./chain";
 
-export type Signer = { address: string; sign: (transaction: string) => Promise<string> };
+export type Signer = {
+  address: string;
+  external?: boolean;
+  sign: (transaction: string) => Promise<string>;
+};
 export type Sealed = { round: number; chance: number; salt: string };
 export type Memory = { get: () => Sealed | null; set: (value: Sealed | null) => void };
 

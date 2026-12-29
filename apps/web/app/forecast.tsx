@@ -95,8 +95,8 @@ export function Forecast({
         return {
           hash: result.hash,
           message: result.lost
-            ? "Sent, but the last forecast was not opened in time and its 1 XLM bond is lost."
-            : "Sent. Keep this page open for about 20 minutes, or you lose the 1 XLM bond.",
+            ? "Sent, but the last forecast was not opened in time and its 1 XLM bond can be lost."
+            : "Sent. Keep this page open for about 20 minutes, or the 1 XLM bond can be lost.",
         };
       },
       reasons,

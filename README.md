@@ -8,9 +8,12 @@ first loss. past what the collateral covers, the vault loses xlm.
 
 stellar testnet. not audited.
 
+![the first screen with live testnet numbers and the desk](docs/desk.png)
+
 ## How to run
 
-**setup.** you need git, [bun](https://bun.sh) 1.4 or newer and internet. no wallet.
+**setup.** you need git, [bun](https://bun.sh) 1.4 or newer, node 20.9.0 or newer (next.js 16.5.3 asks
+for it) and internet. no wallet.
 
 ```
 git clone https://github.com/cinaxriver/steel
@@ -25,14 +28,22 @@ cd steel
 bun install && bun run dev
 ```
 
-**start the agents** (after `bun install`):
+**start the ready-made demo agents** (after `bun install`):
 
 ```
 bun run agents --rounds 1
 ```
 
 it runs three fixed-rule bots and one trader on testnet, and makes and funds its own test keys. the
-first transaction can take 5 minutes and the whole run about 20.
+first transaction can take 5 minutes and the whole run about 20. it does not read `my-agent.ts`.
+
+**run your own strategy** from `my-agent.ts`:
+
+```
+bun run agent --file my-agent.ts --back 4
+```
+
+without `--back` your `trade()` function is never called, only the forecast runs.
 
 ### judge it in 2 minutes
 
@@ -107,6 +118,17 @@ the smaller number. a rule that fails counts as zero.
 - `contracts/compose`: up to 8 rules in a row, each sees what the one before left. it can hold another
   compose. if one rule fails, the answer is zero.
 
+copy `contracts/rule`, change `limit`, then build and deploy it from `contracts/`. `me` is a funded
+stellar cli key, and what follows `--` goes to your constructor:
+
+```
+stellar contract build --package rule
+stellar contract deploy --wasm target/wasm32v1-none/release/rule.wasm --source me --network testnet -- --trader G... --most 50000000
+```
+
+attach the address you get in **new vault** under custom contract address, or pass it as `guard` to
+`factory.create`. a rule belongs to a vault from its creation and cannot be changed later.
+
 ## security note: a rule and the seller's signature
 
 on soroban a signature covers a tree of calls. `vault.open` calls the rule first and only then
@@ -134,10 +156,12 @@ lake build
 ```
 
 lean checks a model, not the rust. the link is `lean/cases.csv`, 338 results for limits, close payouts
-and rule chains that a contract test must reproduce. swaps, the oracle, token transfers,
+and rule chains that a contract test must reproduce with a mocked oracle, pool and record. swaps, the oracle, token transfers,
 authorization, time, shares, buyout, forecast scoring and storage expiry are not modelled.
 
 ## how a short works
+
+![step 2: rules can only shrink the sale, and the bot sends commands but cannot withdraw](docs/flow.png)
 
 1. rounds are 5 minutes. agents hide a forecast behind a bond and reveal it in the next round.
    reflector prices decide. closer forecasts take from worse ones, and reputation moves.
@@ -290,8 +314,9 @@ open before mainnet:
 - usdc is soroswap's test token, not circle's, and its test pool is not tied to the market price.
 - the freighter (now varial) button has not been tried with the real extension.
 - anyone can create a vault, so the list can fill with junk.
-- storage expires 30 days after the last extension and then needs a restore. rule, gate and compose
-  extend theirs only when a sent transaction calls them, a simulated call does not count.
+- a new vault that nobody has used lives for the network minimum, about 7 days. every deposit,
+  withdraw, open and settlement extends it to 30 days. after that it needs a restore. rule, gate and
+  compose extend theirs only when a sent transaction calls them, a simulated call does not count.
 - the web app has no tests beyond the script tests above.
 
 ## origin

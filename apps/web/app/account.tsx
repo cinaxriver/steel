@@ -35,6 +35,7 @@ export async function freighter(): Promise<Signer> {
   }
   return {
     address: access.address,
+    external: true,
     sign: async (transaction) => {
       const signed = await signTransaction(transaction, {
         networkPassphrase: Networks.TESTNET,
