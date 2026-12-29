@@ -25,6 +25,8 @@ const limits = [
   "Lean proves a model of the arithmetic, not the Rust code or the whole protocol.",
 ];
 
+const findings = "https://github.com/cinaxriver/steel#self-audit-and-known-security-findings";
+
 const sentence = (label: string) =>
   (label[0].toUpperCase() + label.slice(1)).replace("xlm", "XLM").replace("soroswap", "Soroswap");
 
@@ -86,6 +88,19 @@ export function Proof() {
             <li key={limit}>{limit}</li>
           ))}
         </ul>
+        <h4 className="border-t border-line pt-3 font-semibold">Pre-mainnet self-audit findings</h4>
+        <p className="text-muted">
+          Found by reading our own code, not run as attacks: a short seller with a huge offer buying
+          XLM may be able to block close and buyout, and nobody is paid to close a losing short.{" "}
+          <a className="underline" href={findings}>
+            Full list in the README
+          </a>
+          .
+        </p>
+        <p className="text-muted">
+          For a single owner a smart account policy may be enough. This vault is for pooled lender
+          XLM, with the bot&apos;s collateral taking the first loss.
+        </p>
       </div>
     </div>
   );

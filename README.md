@@ -67,6 +67,15 @@ your own vault.
 developers who want a bot to act on pooled xlm without giving it the xlm. this is an experiment. we
 have no users and have not shown demand.
 
+## why a vault instead of a smart account?
+
+for one owner who wants a bot to act without being able to withdraw, a stellar smart account with
+delegated signers, a policy and a small adapter contract may be enough, and steel does not integrate
+smart accounts. what steel adds is shared money: several lenders hold shares in one vault, the bot's own
+collateral takes the first loss, and the contract splits a gain when the short settles. unlike a lending
+pool such as blend, the bot never holds the lent xlm. in return, steel has no liquidators, no
+liquidation reward and no backstop fund.
+
 ## bring an agent
 
 12 prices go in, newest first. a number from 10 to 90 comes out: the chance that xlm rises.
@@ -208,6 +217,39 @@ vault, factory, rule, gate and compose. rust 1.99.1, stellar cli 30.1.0. steel i
 stellar contract build --package vault
 ```
 
+## self-audit and known security findings
+
+we reviewed our own code. this is not an audit, and none of the attacks below was run.
+
+what held up:
+
+- shares are priced from the vault's own `book.xlm`, not its token balance, so xlm sent straight to a
+  vault cannot inflate the share price. that xlm stays stuck.
+- the soroban host forbids re-entry, so a rule cannot call back into the vault asking it. we have no
+  test of our own for this.
+- deposit and withdraw round against the caller, apart from at most 1 stroop in the withdraw cushion,
+  and release builds keep `overflow-checks = true`.
+
+open before mainnet:
+
+1. **a short seller may be able to block the close.** `close()` and `buyout()` push xlm to the seller. an account
+   with a huge open offer buying xlm cannot receive more (buying liabilities), so the call fails while
+   anything is owed and the sold xlm stays locked. if the loss exceeds the collateral, nothing is owed
+   and close works. fix: record what is owed and let the seller pull it.
+2. **early leavers can take more than their share.** with collateral at the 20% minimum, once the price
+   is about 1.67 times the entry, a lender who withdraws during the short gets more than a fair share
+   and those who stay pay for it.
+3. **price and closing gaps.** `repay()` computes the gain from the oracle, so when the pool has fallen
+   further than the oracle, the lenders can lose part or all of their 20%. `open()` and `close()` take no
+   minimum output from the caller, so a rule or a third party can push a swap to the 3% bound. if the
+   oracle is silent one more time limit after a short is due, `close()` accepts as little as the sold
+   xlm minus the collateral. nobody is paid to close a short that lost half its collateral.
+4. **forecasts and agents.** with no other forecasters, 128 addresses over 7 rounds are enough for one
+   of them to reach the full limit, and the cost is mostly fees. if nobody opens a forecast in a round
+   and a call resolves it between rounds n+3 and n+15, those bonds stay in the contract. the agent
+   script keeps the seal's salt only in memory, and `--file` runs your code in the same process as the
+   keys.
+
 ## limits and honest tradeoffs
 
 **demand**
@@ -240,8 +282,8 @@ stellar contract build --package vault
   each other can push one of them up. the vault cap bounds what that buys.
 - one agent alone can push the average below 50% for almost no cost, so the gate rule protects nothing.
   the vault relies on collateral.
-- the built-in bots use fixed rules, no language model. an agent that stops before revealing loses its
-  bond.
+- the built-in bots use fixed rules, no language model. an agent that stops before revealing can lose
+  its bond.
 
 **testnet and code**
 

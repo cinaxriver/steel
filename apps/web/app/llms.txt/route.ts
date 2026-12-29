@@ -19,7 +19,10 @@ amounts are in stroops, 1 xlm = 10000000. one round is ${deployment.slot} second
 
 live state
 GET /api/state returns round, seconds_left, average, rounds and vaults.
-each vault has "blocked": the reasons a short cannot open there now. empty means it can.
+each vault has "blocked": vault level reasons only, which are an open short, the 6 round rest or an empty
+vault. an empty list does not mean your short will open: it does not check the rule contract, your record
+or the smallest trade. call vault.limit(your address) and compare it with the smallest trade below. the
+swap must also get at least 97% of the oracle price from the pool.
 
 fastest way in
 git clone https://github.com/cinaxriver/steel && cd steel && bun install
@@ -41,7 +44,7 @@ rounds.play(agent, open: Option<{chance, salt}>, seal: Option<{hash, bond}>) -> 
   chance is 1000 to 9000 (10% to 90%). hash = sha256(xdr(vec[agent, u64 round, u32 chance, bytes32 salt])).
   seal in round n, open in round n+1, paid on any later call from round n+3. min bond ${deployment.min_bond}.
   a forecast sealed in round n is scored on the price move from time (n+2)*${deployment.slot} to (n+3)*${deployment.slot}.
-  an unopened bond is lost.
+  a bond you do not open can be lost.
 a trade must sell at least a tenth of the cap, or 100 xlm in a large vault. after a close no trade opens for 6 rounds.
 vault errors: 2 bad amount, 3 no price, 5 busy, 6 no open trade.
 /api/state gives cap in percent.
